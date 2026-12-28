@@ -1,5 +1,5 @@
 {
-  "name": "m3ta-backend",
+  "name": "@m3ta/api",
   "version": "0.1.0",
   "private": true,
   "description": "M3taLearn backend: a modular monolith (auth, quizzes, classes, notifications) on Fastify + Postgres.",
@@ -16,7 +16,7 @@
     "dev:worker": "tsx watch src/worker.ts",
     "migrate": "tsx src/migrate-cli.ts",
     "user:create": "tsx scripts/create-user.ts",
-    "test": "tsx --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "test": "node scripts/run-tests.mjs",
     "school": "tsx scripts/school.ts"
   },
   "dependencies": {
@@ -32,6 +32,7 @@
     "@types/nodemailer": "^6.4.17",
     "@types/pg": "^8.11.10",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "embedded-postgres": "16.16.0-beta.19"
   }
 }
