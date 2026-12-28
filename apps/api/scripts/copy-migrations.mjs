@@ -1,9 +1,10 @@
 // Copies every migrations/*.sql next to the compiled JavaScript, because tsc only emits .js files.
 import { cpSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('../src/', import.meta.url).pathname;
-const out = new URL('../dist/', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../src/', import.meta.url));
+const out = fileURLToPath(new URL('../dist/', import.meta.url));
 
 /** @param {string} dir */
 function walk(dir) {

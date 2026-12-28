@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Level } from '../../platform/levels.js';
 
 /** The four topics the built-in tutor knows. A model-backed tutor can talk about anything. */
 export const TOPIC_IDS = ['chain-rule', 'integration', 'differential-equations', 'matrices'] as const;
@@ -96,6 +97,8 @@ export interface ModelRequest {
   readonly maxOutputTokens: number;
   /** Present when the student asked about a question they got wrong. */
   readonly mistake?: MistakeContext;
+  /** The student's class, so the answer fits it. */
+  readonly level?: Level;
 }
 
 /**

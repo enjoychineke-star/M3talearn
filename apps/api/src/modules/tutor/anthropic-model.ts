@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { estimateTokens } from '../../platform/ai/tokens.js';
+import { examFor, LEVEL_NAMES, type Level } from '../../platform/levels.js';
 import { ModelError, modelEventSchema } from './types.js';
 import type { HistoryEntry, MistakeContext, ModelEvent, ModelRequest, TutorModel } from './types.js';
 
@@ -12,7 +13,7 @@ export interface AnthropicOptions {
   readonly fetch?: typeof fetch;
 }
 
-const SYSTEM_PROMPT = `You are the AI tutor inside M3taLearn, a study platform for school and university students. You teach maths and science clearly and kindly.
+const SYSTEM_PROMPT = `You are the AI tutor inside M3taLearn, a study platform for Nigerian secondary school students, JSS 1 to SS 3. You teach every subject of the Nigerian secondary curriculum clearly and kindly, with everyday Nigerian examples where they help.
 
 How you teach:
 - Answer the student's actual question. Keep it short: usually 3 to 6 blocks.
@@ -32,6 +33,13 @@ Output format. Reply with JSON Lines only: one JSON object per line, no markdown
 3. Optionally one last line with up to 4 follow-up buttons the student might tap next:
    {"type":"followups","items":[{"label":"<short button text>","prompt":"<what the student would say>"}]}
 Escape every backslash inside JSON strings (write \\\\frac, not \\frac). Keep each text block under 1500 characters.`;
+
+/** The standing instructions, plus the student's class when it is known. */
+export function systemPrompt(level?: Level): string {
+  if (!level) return SYSTEM_PROMPT;
+  const exam = examFor(level);
+  return `${SYSTEM_PROMPT}\n\nThis student is in ${LEVEL_NAMES[level]}. Use only ideas and words that class can follow; do not bring in topics from later classes unless asked.${exam ? ` They are preparing for ${exam}, so show the working an examiner would expect. Never claim that a question is a real past question.` : ''}`;
+}
 
 const sseData = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message_start'), message: z.object({ usage: z.object({ input_tokens: z.number().int().nonnegative() }).passthrough() }).passthrough() }),
@@ -77,7 +85,7 @@ export class AnthropicModel implements TutorModel {
   }
 
   estimateInputTokens(request: ModelRequest): number {
-    const chars = SYSTEM_PROMPT.length + request.message.length + request.history.reduce((sum, h) => sum + h.text.length, 0) + (request.mistake ? mistakeBlock(request.mistake).length : 0);
+    const chars = systemPrompt(request.level).length + request.message.length + request.history.reduce((sum, h) => sum + h.text.length, 0) + (request.mistake ? mistakeBlock(request.mistake).length : 0);
     return estimateTokens(chars) + 50;
   }
 
@@ -91,7 +99,7 @@ export class AnthropicModel implements TutorModel {
           model: this.options.model,
           max_tokens: request.maxOutputTokens,
           stream: true,
-          system: SYSTEM_PROMPT,
+          system: systemPrompt(request.level),
           messages: toApiMessages(request.history, request.message, request.mistake),
         }),
         redirect: 'error',

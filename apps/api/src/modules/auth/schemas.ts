@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LEVELS } from '../../platform/levels.js';
 import { normalizeBackupCode } from './totp.js';
 
 const noControlChars = (s: string): boolean => !/[\u0000-\u001f\u007f]/.test(s);
@@ -20,7 +21,11 @@ export const nameSchema = z
 /** The rule for choosing a password. Login does not use this (old passwords must still work). */
 export const newPasswordSchema = z.string().min(10, 'Use at least 10 characters.').max(128, 'Use at most 128 characters.');
 
-export const registerBody = z.object({ name: nameSchema, email: emailSchema, password: newPasswordSchema });
+export const levelSchema = z.enum(LEVELS, { errorMap: () => ({ message: 'Choose your class.' }) });
+
+export const registerBody = z.object({ name: nameSchema, email: emailSchema, password: newPasswordSchema, level: levelSchema });
+
+export const levelBody = z.object({ level: levelSchema });
 
 export const loginBody = z.object({
   email: emailSchema,

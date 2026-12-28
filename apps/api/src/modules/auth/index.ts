@@ -5,6 +5,7 @@ import { forbidden, unauthorized } from '../../platform/errors.js';
 import type { Guard } from '../../platform/http.js';
 import type { WorkerRegistry } from '../../platform/jobs.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
+import type { Level } from '../../platform/levels.js';
 import type { Role } from '../../platform/principal.js';
 import type { Notifications } from '../notifications/index.js';
 import { counts, directory, setStatus, type AccountCounts, type AccountState, type DirectoryEntry, type DirectoryQuery, type DirectoryRole } from './directory.js';
@@ -23,7 +24,7 @@ export interface AuthApi {
   /** Display names for user ids. Unknown ids are left out of the map. */
   userNames(ids: readonly string[]): Promise<Map<string, string>>;
   /** Creates an account with any role (CLI, and later the admin module). Sign-up on the web only makes students. */
-  createUser(input: { email: string; name: string; role: Role; password: string }): Promise<PublicUser>;
+  createUser(input: { email: string; name: string; role: Role; password: string; level?: Level | null }): Promise<PublicUser>;
   /** Looks an account up by e-mail (operator tools only). */
   findByEmail(email: string): Promise<PublicUser | null>;
   /** Teachers or students, filtered, sorted and paged. No e-mail addresses are ever returned. */
@@ -56,7 +57,7 @@ export function createAuth(deps: { config: Config; db: Db; limiter: RateLimiter;
       createUser: (input) => service.createUser(input),
       findByEmail: async (email) => {
         const row = await repo.userByEmail(deps.db, email.trim().toLowerCase());
-        return row ? { id: row.id, name: row.name, email: row.email, role: row.role } : null;
+        return row ? { id: row.id, name: row.name, email: row.email, role: row.role, level: row.level } : null;
       },
       directory: (query) => directory(deps.db, query),
       counts: (role, since) => counts(deps.db, role, since),

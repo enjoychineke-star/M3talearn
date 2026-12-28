@@ -58,11 +58,11 @@ export function createInsights(deps: { db: Db; limiter: RateLimiter; guard: Guar
         const clock = clockFor(zoneOf(request.query));
         const day = localDay(clock.now, clock.timeZone);
         const [history, plan, marks] = await Promise.all([
-          deps.quizzes.history(who.userId, clock.now),
+          deps.quizzes.history(who.userId, clock.now, who.level),
           planFor(who.userId, clock),
           deps.db.query<{ topic_id: string; done: boolean; marked_at: Date }>('SELECT topic_id, done, marked_at FROM focus_marks WHERE user_id = $1 AND day = $2', [who.userId, day]),
         ]);
-        return buildDashboard(history, new Map<string, FocusMark>(marks.map((m) => [m.topic_id, { done: m.done, at: m.marked_at }])), who.name, clock, plan);
+        return buildDashboard(history, new Map<string, FocusMark>(marks.map((m) => [m.topic_id, { done: m.done, at: m.marked_at }])), who.name, clock, plan, who.level);
       });
 
       app.post('/api/dashboard/focus/:id', student, async (request, reply) => {
@@ -88,8 +88,8 @@ export function createInsights(deps: { db: Db; limiter: RateLimiter; guard: Guar
         const who = principalOf(request);
         await throttle(who.userId);
         const clock = clockFor(zoneOf(request.query));
-        const [history, plan] = await Promise.all([deps.quizzes.history(who.userId, clock.now), planFor(who.userId, clock)]);
-        return buildAnalytics(history, clock, plan);
+        const [history, plan] = await Promise.all([deps.quizzes.history(who.userId, clock.now, who.level), planFor(who.userId, clock)]);
+        return buildAnalytics(history, clock, plan, who.level);
       });
     },
     registerWorker(registry) {

@@ -246,7 +246,7 @@ describe('authoring: drafting, approving and publishing', () => {
   it('publishes a question only when a teacher approves it, and students can quiz once there are five', async () => {
     const t = await signedIn(w, 'teacher');
     const student = await signedIn(w, 'student');
-    const topic = 'mathematics.ss2.matrices-and-determinants';
+    const topic = 'mathematics.ss2.compound-probability';
     const ids: string[] = [];
     for (let n = 1; n <= 5; n++) ids.push(((await post(t.client, '/api/authoring/drafts', { topicId: topic, ...good(n) })).body as { id: string }).id);
     assert.equal((await post(student.client, '/api/quizzes', { topicId: topic })).status, 404, 'pending questions are invisible');
@@ -261,10 +261,20 @@ describe('authoring: drafting, approving and publishing', () => {
     assert.equal((await w.db.first<{ n: number }>(`SELECT count(*)::int AS n FROM questions WHERE topic_id = $1`, [topic]))?.n, 5);
 
     const topics = (await student.client.req('GET', '/api/quizzes/topics')).body as { topics: Array<{ id: string; name: string; subject: string }> };
-    assert.deepEqual(topics.topics.find((x) => x.id === topic), { id: topic, name: 'Matrices and determinants (SS 2)', subject: 'Mathematics', subjectScore: 70 });
+    assert.deepEqual(topics.topics.find((x) => x.id === topic), { id: topic, name: 'Compound probability (SS 2)', subject: 'Mathematics', subjectScore: 70, tried: false });
     const quiz = await post(student.client, '/api/quizzes', { topicId: topic });
     assert.equal(quiz.status, 200);
     assert.match(JSON.stringify(quiz.body), /what is 6 multiplied by/);
+  });
+
+  it('files a question under the topic students already have, not a second copy of it', async () => {
+    const t = await signedIn(w, 'teacher');
+    const id = ((await post(t.client, '/api/authoring/drafts', { topicId: 'mathematics.ss3.chain-rule', ...good(200) })).body as { id: string }).id;
+    assert.equal((await post(t.client, `/api/authoring/drafts/${id}/review`, { decision: 'approve' })).status, 200);
+    assert.equal((await w.db.first<{ topic_id: string }>('SELECT topic_id FROM questions WHERE id = $1', [`q-${id}`]))?.topic_id, 'chain-rule');
+    const res = await t.client.req('GET', '/api/authoring/coverage?subject=mathematics&level=ss3');
+    const row = (res.body as { topics: Array<{ topicId: string; questions: number; quizReady: boolean }> }).topics.find((r) => r.topicId === 'mathematics.ss3.chain-rule');
+    assert.deepEqual([row?.questions, row?.quizReady], [7, true]);
   });
 
   it('lets the reviewer fix a question before approving, and checks it again', async () => {
@@ -297,7 +307,7 @@ describe('authoring: drafting, approving and publishing', () => {
   it('can take an approved question back out, and a topic that falls below five stops being offered', async () => {
     const t = await signedIn(w, 'teacher');
     const student = await signedIn(w, 'student');
-    const topic = 'mathematics.jss1.fractions';
+    const topic = 'mathematics.jss1.decimals-and-approximation';
     const ids: string[] = [];
     for (let n = 1; n <= 5; n++) {
       const id = ((await post(t.client, '/api/authoring/drafts', { topicId: topic, ...good(80 + n) })).body as { id: string }).id;
@@ -325,7 +335,7 @@ describe('authoring: drafting, approving and publishing', () => {
     const surds = rows.find((r) => r.topicId === SURDS);
     assert.ok(surds && surds.pending > 0 && surds.questions === 0 && !surds.quizReady);
     const ready = await t.client.req('GET', '/api/authoring/coverage?subject=mathematics&level=jss1');
-    assert.equal((ready.body as { topics: Array<{ topicId: string; quizReady: boolean }> }).topics.find((r) => r.topicId === 'mathematics.jss1.fractions')?.quizReady, false, 'withdrawn below five');
+    assert.equal((ready.body as { topics: Array<{ topicId: string; quizReady: boolean }> }).topics.find((r) => r.topicId === 'mathematics.jss1.decimals-and-approximation')?.quizReady, false, 'withdrawn below five');
     assert.equal((await t.client.req('GET', '/api/authoring/coverage?level=ss9')).status, 422);
   });
 

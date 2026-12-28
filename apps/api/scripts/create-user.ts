@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { createDatabase } from '../src/platform/db.js';
+import { LEVELS } from '../src/platform/levels.js';
 import { migrate } from '../src/platform/migrate.js';
 
 /**
@@ -17,8 +18,10 @@ function arg(name: string): string | undefined {
 const role = arg('role');
 const email = arg('email');
 const name = arg('name');
-if ((role !== 'student' && role !== 'teacher' && role !== 'admin') || !email || !name) {
-  console.error('Usage: npm run user:create -- --role student|teacher|admin --email <email> --name "<full name>"');
+const wanted = arg('level');
+const level = LEVELS.find((l) => l === wanted) ?? null;
+if ((role !== 'student' && role !== 'teacher' && role !== 'admin') || !email || !name || (wanted !== undefined && level === null)) {
+  console.error('Usage: npm run user:create -- --role student|teacher|admin --email <email> --name "<full name>" [--level jss1|jss2|jss3|ss1|ss2|ss3]');
   process.exit(1);
 }
 
@@ -34,7 +37,7 @@ const db = createDatabase(config.databaseUrl, { max: 2 });
 await migrate(db);
 const { auth, app } = await buildApp({ config: { ...config, logLevel: 'silent' }, db });
 try {
-  const user = await auth.createUser({ email, name, role, password });
+  const user = await auth.createUser({ email, name, role, password, level });
   console.log(`Created ${user.role} ${user.email} (${user.id})`);
 } finally {
   await app.close();

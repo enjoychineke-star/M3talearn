@@ -1,4 +1,5 @@
 import type { Db } from '../../platform/db.js';
+import type { Level } from '../../platform/levels.js';
 import type { Role } from '../../platform/principal.js';
 
 export interface UserRow {
@@ -6,6 +7,7 @@ export interface UserRow {
   email: string;
   name: string;
   role: Role;
+  level: Level | null;
   password_hash: string;
   status: 'active' | 'suspended';
   mfa_secret: string | null;
@@ -18,10 +20,10 @@ export interface UserRow {
 export const userByEmail = (db: Db, email: string) => db.first<UserRow>('SELECT * FROM users WHERE email = $1', [email]);
 export const userById = (db: Db, id: string) => db.first<UserRow>('SELECT * FROM users WHERE id = $1', [id]);
 
-export async function insertUser(db: Db, u: { email: string; name: string; role: Role; passwordHash: string }): Promise<UserRow> {
+export async function insertUser(db: Db, u: { email: string; name: string; role: Role; level: Level | null; passwordHash: string }): Promise<UserRow> {
   const row = await db.first<UserRow>(
-    'INSERT INTO users (email, name, role, password_hash) VALUES ($1, $2, $3, $4) RETURNING *',
-    [u.email, u.name, u.role, u.passwordHash],
+    'INSERT INTO users (email, name, role, password_hash, level) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+    [u.email, u.name, u.role, u.passwordHash, u.level],
   );
   if (!row) throw new Error('insert failed');
   return row;
@@ -38,12 +40,13 @@ export interface SessionJoin {
   user_id: string;
   name: string;
   role: Role;
+  level: Level | null;
   last_seen_at: Date;
 }
 
 export const sessionByHash = (db: Db, tokenHash: Buffer) =>
   db.first<SessionJoin>(
-    `SELECT s.id AS session_id, u.id AS user_id, u.name, u.role, s.last_seen_at
+    `SELECT s.id AS session_id, u.id AS user_id, u.name, u.role, u.level, s.last_seen_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.status = 'active'`,
     [tokenHash],

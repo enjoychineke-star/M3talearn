@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import type { Db } from '../../platform/db.js';
 import { conflict, notFound, rateLimited, validation } from '../../platform/errors.js';
+import { levelOfTopicId, levelsFor, type Level } from '../../platform/levels.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import { evaluateQuiz, nextDifficulty, QUIZ_LENGTH, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE, type AnswerRecord, type Difficulty, type Evaluation } from './evaluator.js';
 
@@ -98,6 +99,17 @@ export interface NewQuestion {
 /** A topic can be quizzed once it has enough questions to fill a quiz. */
 const QUIZZABLE = `id IN (SELECT topic_id FROM questions WHERE active GROUP BY topic_id HAVING count(*) >= ${QUIZ_LENGTH})`;
 
+/** Topics of the student's class, or everything when $1 is null. */
+const IN_CLASS = '($1::text[] IS NULL OR level IS NULL OR level = ANY($1))';
+
+/** The first topics were made before the curriculum had ids. A question filed under the curriculum id joins the topic that exists. */
+const SAME_TOPIC: Readonly<Record<string, string>> = {
+  'mathematics.ss3.chain-rule': 'chain-rule',
+  'mathematics.ss3.integration': 'integration',
+  'mathematics.ss2.matrices-and-determinants': 'matrices',
+};
+const storedTopic = (id: string): string => SAME_TOPIC[id] ?? id;
+
 interface QuestionRow {
   id: string;
   topic_id: string;
@@ -141,11 +153,11 @@ export class QuizService {
     private readonly limiter: RateLimiter,
   ) {}
 
-  async overview(userId: string) {
+  async overview(userId: string, level: Level | null = null) {
     const [conf, subjects, topics] = await Promise.all([
       this.db.first<{ confidence: number; last_delta: number; delta_label: string }>('SELECT confidence, last_delta, delta_label FROM student_confidence WHERE user_id = $1', [userId]),
       this.db.query<{ subject: string; score: number }>('SELECT subject, score FROM student_subjects WHERE user_id = $1', [userId]),
-      this.db.query<{ id: string; name: string; subject: string }>(`SELECT id, name, subject FROM topics WHERE ${QUIZZABLE} ORDER BY subject, name`),
+      this.classTopics(level),
     ]);
     const scores = new Map(subjects.map((s) => [s.subject, s.score]));
     return {
@@ -155,15 +167,15 @@ export class QuizService {
         // Optional in the contract: a brand-new student has no "since when" to describe.
         ...(conf ? { deltaLabel: conf.delta_label } : {}),
       },
-      topics: topics.map((t) => ({ id: t.id, name: t.name, subject: t.subject, subjectScore: scores.get(t.subject) ?? STARTING_SUBJECT_SCORE })),
+      topics: topics.map((t) => ({ id: t.id, name: t.name, subject: t.subject, subjectScore: scores.get(t.subject) ?? STARTING_SUBJECT_SCORE, tried: scores.has(t.subject) })),
     };
   }
 
-  async start(userId: string, topicId: string): Promise<{ quizId: string; total: number; question: QuestionOut }> {
+  async start(userId: string, topicId: string, level: Level | null = null): Promise<{ quizId: string; total: number; question: QuestionOut }> {
     const gate = await this.limiter.hit(`quiz:start:${userId}`, 30, 3600);
     if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
     return this.db.tx(async (tx) => {
-      const topic = await tx.first<{ id: string }>(`SELECT id FROM topics WHERE id = $1 AND ${QUIZZABLE}`, [topicId]);
+      const topic = await tx.first<{ id: string }>(`SELECT id FROM topics WHERE id = $2 AND ${IN_CLASS} AND ${QUIZZABLE}`, [levelsFor(level), topicId]);
       if (!topic) throw notFound('That topic does not exist.');
       await tx.query(`UPDATE quiz_attempts SET status = 'abandoned' WHERE user_id = $1 AND status = 'active'`, [userId]);
       const attempt = await tx.first<{ id: string }>('INSERT INTO quiz_attempts (user_id, topic_id) VALUES ($1, $2) RETURNING id', [userId, topicId]);
@@ -247,9 +259,13 @@ export class QuizService {
     return out;
   }
 
-  /** For other modules: the topic list. */
+  private classTopics(level: Level | null): Promise<Array<{ id: string; name: string; subject: string }>> {
+    return this.db.query<{ id: string; name: string; subject: string }>(`SELECT id, name, subject FROM topics WHERE ${IN_CLASS} AND ${QUIZZABLE} ORDER BY subject, name`, [levelsFor(level)]);
+  }
+
+  /** For other modules: the topic list, for every class. */
   topics(): Promise<Array<{ id: string; name: string; subject: string }>> {
-    return this.db.query<{ id: string; name: string; subject: string }>(`SELECT id, name, subject FROM topics WHERE ${QUIZZABLE} ORDER BY subject, name`);
+    return this.classTopics(null);
   }
 
   /** For the tutor: the details of one question the student answered wrongly. Null for anything else, including right answers. */
@@ -277,12 +293,13 @@ export class QuizService {
 
   /** For authoring: adds one approved question (and its topic, if new). Safe to repeat: the same id is added once. */
   async publishQuestion(q: NewQuestion): Promise<void> {
+    const topicId = storedTopic(q.topicId);
     await this.db.tx(async (tx) => {
-      await tx.query('INSERT INTO topics (id, name, subject) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [q.topicId, q.topicName, q.subject]);
+      await tx.query('INSERT INTO topics (id, name, subject, level) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING', [topicId, q.topicName, q.subject, levelOfTopicId(q.topicId)]);
       await tx.query(
         `INSERT INTO questions (id, topic_id, difficulty, prompt, options, explanation) VALUES ($1, $2, $3, $4, $5::jsonb, $6)
          ON CONFLICT (id) DO NOTHING`,
-        [q.id, q.topicId, q.difficulty, q.prompt, JSON.stringify(q.options), q.explanation],
+        [q.id, topicId, q.difficulty, q.prompt, JSON.stringify(q.options), q.explanation],
       );
     });
   }
@@ -296,15 +313,16 @@ export class QuizService {
   /** For authoring: how many questions each topic has. Topics with none are left out. */
   async questionCounts(topicIds: readonly string[]): Promise<Map<string, number>> {
     if (topicIds.length === 0) return new Map();
-    const rows = await this.db.query<{ topic_id: string; n: number }>('SELECT topic_id, count(*)::int AS n FROM questions WHERE active AND topic_id = ANY($1::text[]) GROUP BY topic_id', [[...topicIds]]);
-    return new Map(rows.map((r) => [r.topic_id, r.n]));
+    const rows = await this.db.query<{ topic_id: string; n: number }>('SELECT topic_id, count(*)::int AS n FROM questions WHERE active AND topic_id = ANY($1::text[]) GROUP BY topic_id', [topicIds.map(storedTopic)]);
+    const counts = new Map(rows.map((r) => [r.topic_id, r.n]));
+    return new Map(topicIds.flatMap((id) => { const n = counts.get(storedTopic(id)); return n === undefined ? [] : [[id, n] as const]; }));
   }
 
   /** For other modules: the student's finished quizzes and how each one moved their numbers. */
-  async history(userId: string, now: Date): Promise<QuizHistory> {
+  async history(userId: string, now: Date, level: Level | null = null): Promise<QuizHistory> {
     const since = new Date(now.getTime() - HISTORY_DAYS * 86_400_000);
     const [topics, attempts, conf, subjects, answers] = await Promise.all([
-      this.db.query<{ id: string; name: string; subject: string }>(`SELECT id, name, subject FROM topics WHERE ${QUIZZABLE} ORDER BY subject, name`),
+      this.classTopics(level),
       this.db.query<{ topic_id: string; subject: string; started_at: Date; finished_at: Date; percent: number; confidence_before: number; confidence_after: number; subject_before: number; subject_after: number }>(
         `SELECT a.topic_id, t.subject, a.started_at, a.finished_at, a.percent, a.confidence_before, a.confidence_after, a.subject_before, a.subject_after
            FROM quiz_attempts a JOIN topics t ON t.id = a.topic_id

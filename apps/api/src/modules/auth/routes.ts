@@ -2,7 +2,7 @@ import '@fastify/cookie';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from '../../platform/config.js';
 import { parse, principalOf, type Guard } from '../../platform/http.js';
-import { disableBody, enableBody, forgotBody, loginBody, normalizeBackupCode, registerBody, resetBody, verifyBody } from './schemas.js';
+import { disableBody, enableBody, forgotBody, levelBody, loginBody, normalizeBackupCode, registerBody, resetBody, verifyBody } from './schemas.js';
 import type { AuthService, LoginOutcome, RequestContext } from './service.js';
 
 export const SESSION_COOKIE = 'm3ta_session';
@@ -19,7 +19,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { service: AuthSe
   const cookieBase = { httpOnly: true, sameSite: 'lax' as const, secure: config.secureCookies, path: '/' };
 
   /** Writes the cookies for a finished sign-in and builds the response body the frontend expects. */
-  function respond(reply: FastifyReply, outcome: LoginOutcome): { status: 'authenticated'; user: { id: string; name: string; email: string; role: string } } | { status: 'two_factor_required'; challengeId: string; expiresInSec: number } {
+  function respond(reply: FastifyReply, outcome: LoginOutcome): { status: 'authenticated'; user: { id: string; name: string; email: string; role: string; level: string | null } } | { status: 'two_factor_required'; challengeId: string; expiresInSec: number } {
     if (outcome.kind === 'challenge') return { status: 'two_factor_required', challengeId: outcome.challengeId, expiresInSec: outcome.expiresInSec };
     void reply.setCookie(SESSION_COOKIE, outcome.sessionToken, outcome.sessionMaxAgeSec === null ? cookieBase : { ...cookieBase, maxAge: outcome.sessionMaxAgeSec });
     if (outcome.trustToken) void reply.setCookie(TRUST_COOKIE, outcome.trustToken, { ...cookieBase, maxAge: 30 * 86400 });
@@ -79,6 +79,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { service: AuthSe
   app.post('/api/auth/2fa/disable', { preHandler: guard() }, async (request, reply) => {
     const body = parse(disableBody, request.body);
     await service.disableMfa(principalOf(request).userId, body.password, body.code);
+    return reply.code(204).send();
+  });
+
+  app.put('/api/me/level', { preHandler: guard('student') }, async (request, reply) => {
+    await service.setLevel(principalOf(request).userId, parse(levelBody, request.body).level);
     return reply.code(204).send();
   });
 

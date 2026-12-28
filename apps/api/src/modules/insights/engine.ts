@@ -1,5 +1,6 @@
 import { STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE, type HistoryAttempt, type QuizHistory } from '../quizzes/index.js';
 import { addDays, endOfMonth, localDay, monthBack, mondayOf } from '../../platform/calendar.js';
+import { examFor, type Level } from '../../platform/levels.js';
 import type { PlannedSession } from '../planner/index.js';
 
 /**
@@ -13,10 +14,13 @@ import type { PlannedSession } from '../planner/index.js';
  *   - streak: consecutive days with study minutes (today may still be empty without breaking it). Ticking a session is
  *     the student's own word, so the streak can be nudged by hand;
  *   - confidence and subject scores in the past: rebuilt from what each quiz recorded before and after;
- *   - predicted GPA: a simple estimate from average subject score and confidence. It is a guide, not a promise.
+ *   - exam practice: the average of the latest quizzes and how many topics have been practised. It describes practice
+ *     done, and is never a predicted grade.
  */
 
-export const GPA_SCALE = 5;
+/** No average is shown before this many quizzes: one lucky quiz says nothing. */
+const PRACTICE_MIN_QUIZZES = 5;
+const PRACTICE_WINDOW = 10;
 const MAX_QUIZ_MINUTES = 45;
 
 export interface Clock {
@@ -30,10 +34,6 @@ interface Dated extends HistoryAttempt {
 }
 
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
-const round2 = (n: number): number => Math.round(n * 100) / 100;
-
-/** The estimate the dashboard and the forecast both start from. */
-export const gpaFrom = (averageScore: number, confidence: number): number => round2(clamp(4.78 + 0.012 * (averageScore - 80) + 0.008 * (confidence - 82), 0, GPA_SCALE));
 
 /** What the planner knows about this student: today's sessions, and the planned minutes of ticked sessions per day. */
 export interface PlanInput {
@@ -125,8 +125,9 @@ class Timeline {
     return this.h.confidence ?? STARTING_CONFIDENCE;
   }
 
-  gpaAt(day: string): number {
-    return gpaFrom(this.averageAt(day), this.confidenceAt(day));
+  /** Whether the student has finished a quiz in this subject. Until then its score is only a starting point. */
+  tried(subject: string): boolean {
+    return this.h.subjectScores[subject] !== undefined || this.attempts.some((a) => a.subject === subject);
   }
 
   streakAt(day: string): number {
@@ -152,14 +153,36 @@ export interface FocusItem {
   done: boolean;
 }
 
+/** How exam practice is going. `average` stays null until there are enough quizzes to mean something. */
+export interface Practice {
+  exam: 'WAEC' | 'BECE' | null;
+  average: number | null;
+  quizzes: number;
+  quizzesNeeded: number;
+  topicsPractised: number;
+  topicsTotal: number;
+}
+
+function practiceOf(h: QuizHistory, level: Level | null): Practice {
+  const latest = h.attempts.slice(-PRACTICE_WINDOW).map((a) => a.percent);
+  return {
+    exam: examFor(level),
+    average: h.attempts.length >= PRACTICE_MIN_QUIZZES ? Math.round(latest.reduce((a, b) => a + b, 0) / latest.length) : null,
+    quizzes: h.attempts.length,
+    quizzesNeeded: PRACTICE_MIN_QUIZZES,
+    topicsPractised: h.topics.filter((t) => (h.answers[t.id]?.total ?? 0) > 0).length,
+    topicsTotal: h.topics.length,
+  };
+}
+
 export interface DashboardOverview {
   student: { name: string };
   streak: { days: number; deltaWeek: number };
   studyToday: { minutes: number; deltaMinutes: number };
-  predictedGpa: { value: number; scale: number; delta: number };
+  practice: Practice;
   confidence: { percent: number; delta: number; deltaLabel: string };
   focus: FocusItem[];
-  subjects: Array<{ name: string; score: number }>;
+  subjects: Array<{ name: string; score: number; tried: boolean }>;
   weekly: Array<{ date: string; minutes: number }>;
 }
 
@@ -209,7 +232,7 @@ function isDone(mark: FocusMark | undefined, quizAt: Date | undefined): boolean 
 /**
  * With a plan, today's focus is the sessions planned for today. Without one it falls back to the weakest topics.
  */
-export function buildDashboard(h: QuizHistory, marks: ReadonlyMap<string, FocusMark>, name: string, clock: Clock, plan?: PlanInput): DashboardOverview {
+export function buildDashboard(h: QuizHistory, marks: ReadonlyMap<string, FocusMark>, name: string, clock: Clock, plan?: PlanInput, level: Level | null = null): DashboardOverview {
   const t = new Timeline(h, clock, plan);
   const today = t.today;
   const streakNow = t.streakAt(today);
@@ -217,10 +240,10 @@ export function buildDashboard(h: QuizHistory, marks: ReadonlyMap<string, FocusM
     student: { name },
     streak: { days: streakNow, deltaWeek: streakNow - t.streakAt(addDays(today, -7)) },
     studyToday: { minutes: t.minutesOn(today), deltaMinutes: t.minutesOn(today) - t.minutesOn(addDays(today, -1)) },
-    predictedGpa: { value: t.gpaAt(today), scale: GPA_SCALE, delta: round2(t.gpaAt(today) - t.gpaAt(addDays(today, -30))) },
+    practice: practiceOf(h, level),
     confidence: { percent: t.confidenceAt(today), delta: t.confidenceAt(today) - t.confidenceAt(addDays(today, -7)), deltaLabel: 'since last week' },
     focus: plan && plan.today.length > 0 ? plannedFocus(plan.today) : pickFocus(h, t, marks),
-    subjects: t.subjectNames.map((subject) => ({ name: subject, score: t.subjectAt(subject, today) })),
+    subjects: t.subjectNames.map((subject) => ({ name: subject, score: t.subjectAt(subject, today), tried: t.tried(subject) })),
     weekly: Array.from({ length: 7 }, (_, i) => {
       const date = addDays(today, i - 6);
       return { date, minutes: t.minutesOn(date) };
@@ -238,25 +261,15 @@ export interface Analytics {
   heatmap: { days: Array<{ date: string; minutes: number }> };
   weeks: Array<{ weekStart: string; minutes: number; avgScore: number; quizzes: number; current: boolean }>;
   months: Array<{ month: string; minutes: number; avgScore: number; current: boolean }>;
-  subjects: Array<{ name: string; score: number; previous: number; minutes: number }>;
+  subjects: Array<{ name: string; score: number; previous: number; minutes: number; tried: boolean }>;
   weakConcepts: Array<{ concept: string; subject: string; quizTopic: string | null; accuracy: number; attempts: number; trend: Trend }>;
   growth: Array<{ weekStart: string; confidence: number }>;
-  prediction: {
-    scale: number;
-    current: number;
-    projected: number;
-    low: number;
-    high: number;
-    horizonWeeks: number;
-    series: Array<{ weekStart: string; gpa: number; low: number; high: number; forecast: boolean }>;
-    basis: string[];
-  };
+  practice: Practice;
 }
 
 const HEATMAP_WEEKS = 53;
-const HORIZON_WEEKS = 8;
 
-export function buildAnalytics(h: QuizHistory, clock: Clock, plan?: PlanInput): Analytics {
+export function buildAnalytics(h: QuizHistory, clock: Clock, plan?: PlanInput, level: Level | null = null): Analytics {
   const t = new Timeline(h, clock, plan);
   const today = t.today;
   const thisMonday = mondayOf(today);
@@ -286,6 +299,7 @@ export function buildAnalytics(h: QuizHistory, clock: Clock, plan?: PlanInput): 
     score: t.subjectAt(name, today),
     previous: t.subjectAt(name, monthAgo),
     minutes: t.inRange(windowStart, today).filter((a) => a.subject === name).reduce((sum, a) => sum + a.minutes, 0),
+    tried: t.tried(name),
   }));
 
   const weakConcepts: Analytics['weakConcepts'] = h.topics
@@ -311,36 +325,6 @@ export function buildAnalytics(h: QuizHistory, clock: Clock, plan?: PlanInput): 
   });
   const growth = growthDays.map((w) => ({ weekStart: w.weekStart, confidence: t.confidenceAt(w.end) }));
 
-  // Prediction: where the GPA estimate has been, and where the recent direction would take it.
-  const gpaNow = t.gpaAt(today);
-  const actual = growthDays.slice(4).map((w) => ({ weekStart: w.weekStart, gpa: t.gpaAt(w.end), low: t.gpaAt(w.end), high: t.gpaAt(w.end), forecast: false }));
-  const gpaFourWeeksAgo = t.gpaAt(growthDays[7]?.end ?? today);
-  const slope = clamp((gpaNow - gpaFourWeeksAgo) / 4, -0.05, 0.05);
-  const recent = h.attempts.filter((a) => localDay(a.finishedAt, clock.timeZone) >= addDays(today, -56)).length;
-  const sparse = recent < 3;
-  const series: Analytics['prediction']['series'] = [...actual];
-  for (let w = 1; w <= HORIZON_WEEKS; w += 1) {
-    const gpa = clamp(gpaNow + slope * w, 0, GPA_SCALE);
-    const spread = (0.04 + 0.012 * w) * (sparse ? 2 : 1);
-    series.push({ weekStart: addDays(thisMonday, 7 * w), gpa: round2(gpa), low: round2(clamp(gpa - spread, 0, GPA_SCALE)), high: round2(clamp(gpa + spread, 0, GPA_SCALE)), forecast: true });
-  }
-  const end = series[series.length - 1] ?? { gpa: gpaNow, low: gpaNow, high: gpaNow };
-
-  const confidenceNow = growth[11]?.confidence ?? STARTING_CONFIDENCE;
-  const confidenceSlope = (confidenceNow - (growth[7]?.confidence ?? confidenceNow)) / 4;
-  const weeklyHours = Math.round(((t.minutesBetween(windowStart, today) / 30) * 7 / 60) * 10) / 10;
-  const weakest = [...subjects].sort((a, b) => a.score - b.score)[0];
-  const basis: string[] = [];
-  if (sparse) basis.push('You have finished very few quizzes recently, so this is a rough estimate with a wide range. It sharpens with every quiz you take.');
-  basis.push(`Your confidence has moved ${confidenceSlope >= 0 ? 'up' : 'down'} by about ${Math.abs(Math.round(confidenceSlope * 10) / 10)} points a week over the last month.`);
-  basis.push(`You are studying about ${weeklyHours} hours a week in quizzes, which the forecast assumes you keep up.`);
-  if (weakest) {
-    const lift = round2(0.012 * ((75 - weakest.score) / subjects.length));
-    basis.push(weakest.score < 75
-      ? `${weakest.name} (${weakest.score}%) is your weakest subject. Lifting it to 75% would add about +${lift.toFixed(2)} to the forecast.`
-      : `${weakest.name} is your lowest subject at ${weakest.score}%, and it is already above 75%, so no single subject is holding the forecast back.`);
-  }
-
   return {
     heatmap: { days: heatmap },
     weeks,
@@ -348,6 +332,6 @@ export function buildAnalytics(h: QuizHistory, clock: Clock, plan?: PlanInput): 
     subjects,
     weakConcepts,
     growth,
-    prediction: { scale: GPA_SCALE, current: gpaNow, projected: end.gpa, low: end.low, high: end.high, horizonWeeks: HORIZON_WEEKS, series, basis },
+    practice: practiceOf(h, level),
   };
 }

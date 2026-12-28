@@ -35,7 +35,7 @@ export type AnnouncementInput = z.infer<typeof announcementBody>;
 
 export const PLANS = ['free', 'pro', 'school', 'campus'] as const;
 export type Plan = (typeof PLANS)[number];
-export const PLAN_LABEL: Readonly<Record<Plan, string>> = { free: 'Free', pro: 'Student Pro', school: 'School', campus: 'Campus' };
+export const PLAN_LABEL: Readonly<Record<Plan, string>> = { free: 'Free', pro: 'Student Pro', school: 'School', campus: 'School group' };
 
 export const ACCOUNT_STATUSES = ['active', 'trial', 'suspended'] as const;
 export const PERSON_STATUSES = ['active', 'suspended'] as const;

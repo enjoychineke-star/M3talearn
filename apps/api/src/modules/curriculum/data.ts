@@ -7,10 +7,10 @@
 //
 // Names inside a list are separated by ";" so they may contain commas. Do not put ";" inside a name.
 
-export const LEVELS = ['jss1', 'jss2', 'jss3', 'ss1', 'ss2', 'ss3'] as const;
-export type Level = (typeof LEVELS)[number];
+import { LEVELS, type Level } from '../../platform/levels.js';
 
-export const LEVEL_NAMES: Readonly<Record<Level, string>> = { jss1: 'JSS 1', jss2: 'JSS 2', jss3: 'JSS 3', ss1: 'SS 1', ss2: 'SS 2', ss3: 'SS 3' };
+export { LEVEL_NAMES, LEVELS } from '../../platform/levels.js';
+export type { Level } from '../../platform/levels.js';
 
 export interface SubjectSeed {
   readonly id: string;

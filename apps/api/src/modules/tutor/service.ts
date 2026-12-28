@@ -3,6 +3,7 @@ import type { TutorConfig } from '../../platform/config.js';
 import type { Db } from '../../platform/db.js';
 import { notFound, rateLimited, unavailable } from '../../platform/errors.js';
 import type { Logger } from '../../platform/logger.js';
+import type { Level } from '../../platform/levels.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import { CircuitBreaker } from '../../platform/ai/breaker.js';
 import { TokenBudget, type Reservation } from '../../platform/ai/budget.js';
@@ -98,7 +99,7 @@ export class TutorService {
    * does not answer at all) are thrown as ordinary HTTP errors; problems after that become an `error` event.
    * Closing the generator early (the student pressed Stop) stops the model and settles the cost.
    */
-  async *answer(userId: string, input: MessageBody, clientSignal: AbortSignal): AsyncGenerator<WireEvent, void, undefined> {
+  async *answer(userId: string, input: MessageBody, clientSignal: AbortSignal, level: Level | null = null): AsyncGenerator<WireEvent, void, undefined> {
     const { limiter, model, config, log } = this.deps;
     const startedAt = Date.now();
 
@@ -140,7 +141,7 @@ export class TutorService {
       breakerHeld = true;
 
       const history = await this.history(userId, input.conversationId);
-      const request = { history, message: input.message, maxOutputTokens: config.maxOutputTokens, ...(mistake ? { mistake } : {}) };
+      const request = { history, message: input.message, maxOutputTokens: config.maxOutputTokens, ...(mistake ? { mistake } : {}), ...(level ? { level } : {}) };
       if (model.metered) {
         inputEstimate = model.estimateInputTokens(request);
         try {

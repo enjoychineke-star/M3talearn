@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { buildAnalytics, buildDashboard, gpaFrom, type Clock } from '../src/modules/insights/engine.js';
+import { buildAnalytics, buildDashboard, type Clock } from '../src/modules/insights/engine.js';
 import { addDays, endOfMonth, localDay, mondayOf, monthBack, validTimeZone } from '../src/platform/calendar.js';
 import type { HistoryAttempt, QuizHistory } from '../src/modules/quizzes/index.js';
 import { Client, signedIn, startWorld, type TestWorld } from './helpers.js';
@@ -100,25 +100,18 @@ describe('insights: dashboard numbers', () => {
     assert.equal(dash.weekly[0]?.date, '2026-11-02');
   });
 
-  it('rebuilds confidence and the GPA estimate as they were', () => {
+  it('rebuilds confidence as it was, and never sends a GPA', () => {
     assert.equal(dash.confidence.percent, 75);
     assert.equal(dash.confidence.delta, 15, 'a week ago, before the first quiz, it was 60');
     assert.equal(dash.confidence.deltaLabel, 'since last week');
-    assert.equal(dash.predictedGpa.value, gpaFrom(Math.round((77 + 74) / 2), 75));
-    assert.equal(dash.predictedGpa.scale, 5);
-    assert.equal(dash.predictedGpa.delta, Math.round((gpaFrom(76, 75) - gpaFrom(70, 60)) * 100) / 100);
-    assert.deepEqual(dash.subjects, [{ name: 'Algebra', score: 74 }, { name: 'Calculus', score: 77 }]);
-  });
-
-  it('keeps the estimate between 0 and 5', () => {
-    assert.equal(gpaFrom(100, 98), 5);
-    assert.ok(gpaFrom(0, 5) >= 0 && gpaFrom(0, 5) < 5);
+    assert.doesNotMatch(JSON.stringify(dash), /gpa/i);
+    assert.deepEqual(dash.subjects, [{ name: 'Algebra', score: 74, tried: true }, { name: 'Calculus', score: 77, tried: true }]);
   });
 
   it('a student with no quizzes sees the starting point, not an error', () => {
     const fresh = buildDashboard(history([]), new Map(), 'New Student', UTC);
-    assert.deepEqual(fresh.subjects, [{ name: 'Algebra', score: 70 }, { name: 'Calculus', score: 70 }]);
-    assert.deepEqual([fresh.streak.days, fresh.studyToday.minutes, fresh.confidence.percent, fresh.confidence.delta, fresh.predictedGpa.delta], [0, 0, 60, 0, 0]);
+    assert.deepEqual(fresh.subjects, [{ name: 'Algebra', score: 70, tried: false }, { name: 'Calculus', score: 70, tried: false }]);
+    assert.deepEqual([fresh.streak.days, fresh.studyToday.minutes, fresh.confidence.percent, fresh.confidence.delta, fresh.practice.average], [0, 0, 60, 0, null]);
     assert.equal(fresh.weekly.length, 7);
   });
 
@@ -219,17 +212,14 @@ describe('insights: analytics numbers', () => {
     assert.equal(a.growth[6]?.confidence, 62, 'the week of the 40-day-ago quiz');
   });
 
-  it('forecasts with a range that widens, and says how much it knows', () => {
-    const p = a.prediction;
-    assert.equal(p.series.length, 8 + 8);
-    assert.equal(p.series.filter((s) => s.forecast).length, 8);
-    assert.ok(p.series.every((s) => s.low <= s.gpa && s.gpa <= s.high && s.high <= 5 && s.low >= 0));
-    const open = p.series.filter((s) => s.forecast && s.high < 5 && s.low > 0).map((s) => Math.round((s.high - s.low) * 100));
-    assert.ok(open.length > 0 && open.every((r, i) => i === 0 || (open[i - 1] ?? 0) <= r), 'the range never narrows (until it meets the top of the scale)');
-    assert.equal(p.current, gpaFrom(73, 75));
-    assert.equal(p.horizonWeeks, 8);
-    assert.ok(p.basis.length >= 3 && p.basis.every((b) => b.length < 400));
-    assert.ok(!p.basis.some((b) => b.includes('very few quizzes')), 'three or more recent quizzes is enough');
+  it('reports exam practice only once there are enough quizzes, over the latest ten', () => {
+    const quizzes = (n: number, percent: number): HistoryAttempt[] => Array.from({ length: n }, (_, k) => quiz(n - k, 'integration', { percent }));
+    const four = buildDashboard(history(quizzes(4, 80)), new Map(), 'A', UTC, undefined, 'ss2').practice;
+    assert.deepEqual([four.exam, four.average, four.quizzes, four.quizzesNeeded], ['WAEC', null, 4, 5]);
+    assert.equal(buildDashboard(history(quizzes(5, 80)), new Map(), 'A', UTC, undefined, 'jss3').practice.average, 80);
+    const many = [...quizzes(12, 0).slice(0, 2), ...quizzes(10, 60)];
+    const p = buildAnalytics(history(many, { answers: { integration: { correct: 30, total: 60 } } }), UTC, undefined, 'jss1').practice;
+    assert.deepEqual([p.exam, p.average, p.topicsPractised, p.topicsTotal], [null, 60, 1, 3]);
   });
 
   it('is honest when there is almost nothing to go on', () => {
@@ -238,10 +228,8 @@ describe('insights: analytics numbers', () => {
     assert.equal(none.weakConcepts.length, 0);
     assert.equal(none.growth.every((g) => g.confidence === 60), true);
     assert.equal(none.weeks.every((w) => w.avgScore === 70 && w.quizzes === 0), true);
-    assert.ok(none.prediction.basis[0]?.includes('very few quizzes'));
-    const spread = none.prediction.series.filter((s) => s.forecast).map((s) => s.high - s.low);
-    const normal = a.prediction.series.filter((s) => s.forecast).map((s) => s.high - s.low);
-    assert.ok((spread[0] ?? 0) > (normal[0] ?? 1), 'a wider range with less data');
+    assert.equal(none.practice.average, null);
+    assert.equal(none.practice.topicsPractised, 0);
   });
 });
 
@@ -295,7 +283,7 @@ describe('insights: endpoints', () => {
     assert.equal((res.body['confidence'] as Json)['percent'], 60);
     assert.equal((res.body['weekly'] as unknown[]).length, 7);
     assert.equal((res.body['focus'] as unknown[]).length, 3);
-    assert.deepEqual((res.body['subjects'] as Json[]).map((x) => [x['name'], x['score']]), [['Algebra', 70], ['Calculus', 70]]);
+    assert.deepEqual((res.body['subjects'] as Json[]).map((x) => [x['name'], x['score']]), [['Biology', 70], ['Chemistry', 70], ['English Language', 70], ['Mathematics', 70], ['Physics', 70]]);
     assert.equal((await s.client.get('/api/analytics')).status, 200);
   });
 
@@ -313,7 +301,7 @@ describe('insights: endpoints', () => {
     const dash = (await s.client.get('/api/dashboard/overview')).body;
     assert.equal((dash['streak'] as Json)['days'], 1);
     assert.ok(((dash['studyToday'] as Json)['minutes'] as number) >= 1);
-    const calculus = (dash['subjects'] as Json[]).find((x) => x['name'] === 'Calculus');
+    const calculus = (dash['subjects'] as Json[]).find((x) => x['name'] === 'Mathematics');
     assert.ok(((calculus?.['score'] as number) ?? 0) > 70, 'a perfect quiz lifts the subject');
     assert.ok(((dash['confidence'] as Json)['percent'] as number) > 60);
     assert.equal(((dash['focus'] as Json[]).find((f) => f['id'] === 'chain-rule') ?? { done: 'missing' })['done'], true);

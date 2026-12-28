@@ -4,6 +4,7 @@ import type { Db } from '../../platform/db.js';
 import { isUniqueViolation } from '../../platform/db.js';
 import { decrypt, encrypt, randomToken, sha256 } from '../../platform/crypto.js';
 import { AppError, conflict, forbidden, gone, rateLimited, validation } from '../../platform/errors.js';
+import type { Level } from '../../platform/levels.js';
 import type { Principal, Role } from '../../platform/principal.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import type { Notifications } from '../notifications/index.js';
@@ -17,6 +18,8 @@ export interface PublicUser {
   readonly name: string;
   readonly email: string;
   readonly role: Role;
+  /** The class a student is in. Null for everyone else, and until a student chooses. */
+  readonly level: Level | null;
 }
 
 export interface RequestContext {
@@ -34,7 +37,7 @@ const RESET_MINUTES = 30;
 const TRUST_DAYS = 30;
 const BACKUP_CODE_COUNT = 8;
 
-const toPublic = (u: repo.UserRow): PublicUser => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+const toPublic = (u: repo.UserRow): PublicUser => ({ id: u.id, name: u.name, email: u.email, role: u.role, level: u.level });
 
 export interface AuthServiceDeps {
   readonly db: Db;
@@ -50,20 +53,20 @@ export class AuthService {
   /* ------------------------------------------------------------------ accounts */
 
   /** Creates an account with any role. Used by the CLI and the admin module; public sign-up always makes students. */
-  async createUser(input: { email: string; name: string; role: Role; password: string }): Promise<PublicUser> {
+  async createUser(input: { email: string; name: string; role: Role; password: string; level?: Level | null }): Promise<PublicUser> {
     const email = emailSchema.parse(input.email);
     const name = nameSchema.parse(input.name);
     newPasswordSchema.parse(input.password);
     const passwordHash = await hashPassword(input.password);
     try {
-      return toPublic(await repo.insertUser(this.d.db, { email, name, role: input.role, passwordHash }));
+      return toPublic(await repo.insertUser(this.d.db, { email, name, role: input.role, level: input.role === 'student' ? (input.level ?? null) : null, passwordHash }));
     } catch (error) {
       if (isUniqueViolation(error, 'users_email_key')) throw conflict('An account with that e-mail already exists.');
       throw error;
     }
   }
 
-  async register(input: { name: string; email: string; password: string }, ctx: RequestContext): Promise<LoginOutcome> {
+  async register(input: { name: string; email: string; password: string; level: Level }, ctx: RequestContext): Promise<LoginOutcome> {
     const gate = await this.d.limiter.hit(`register:ip:${ctx.ip}`, 10, 3600);
     if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
     const user = await this.createUser({ ...input, role: 'student' });
@@ -146,13 +149,18 @@ export class AuthService {
     const row = await repo.sessionByHash(this.d.db, sha256(sessionToken));
     if (!row) return null;
     if (this.d.now() - row.last_seen_at.getTime() > 5 * 60_000) await repo.touchSession(this.d.db, row.session_id);
-    return { userId: row.user_id, role: row.role, name: row.name, sessionId: row.session_id };
+    return { userId: row.user_id, role: row.role, name: row.name, sessionId: row.session_id, level: row.level };
   }
 
   async me(userId: string): Promise<PublicUser & { mfaEnabled: boolean }> {
     const user = await repo.userById(this.d.db, userId);
     if (!user) throw new AppError(401, 'unauthorized', 'Sign in to continue.');
     return { ...toPublic(user), mfaEnabled: user.mfa_enabled };
+  }
+
+  /** A student moves to another class (a new school year, or the wrong one picked at sign-up). */
+  async setLevel(userId: string, level: Level): Promise<void> {
+    await this.d.db.query(`UPDATE users SET level = $2 WHERE id = $1 AND role = 'student'`, [userId, level]);
   }
 
   /* ------------------------------------------------------------------ passwords */
@@ -168,7 +176,7 @@ export class AuthService {
     await this.d.db.tx(async (tx) => {
       await tx.query('DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL', [user.id]);
       await tx.query(`INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))`, [user.id, sha256(token), RESET_MINUTES]);
-      const url = `${this.d.config.publicUrl}/index.html#/reset?token=${encodeURIComponent(token)}`;
+      const url = `${this.d.config.publicUrl}/reset#token=${encodeURIComponent(token)}`;
       await this.d.notifications.sendPasswordReset(tx, { email: user.email, name: user.name }, url, RESET_MINUTES);
     });
   }

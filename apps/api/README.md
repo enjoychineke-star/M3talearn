@@ -112,10 +112,10 @@ history in the student's own time zone (the pages send it as `?tz=`; an unknown 
   from the plan). With no plan it falls back to three topics: weakest subject first, untried topics before tried ones, chosen from what happened
   *before* today so the list does not reshuffle during the day. A topic is ticked when the student finishes a quiz on
   it or ticks it by hand; whichever happened last wins.
-- **Predicted GPA** is a simple estimate from the average subject score and confidence
-  (`4.78 + 0.012·(avg−80) + 0.008·(confidence−82)`, kept between 0 and 5), and the forecast continues the last four
-  weeks' direction with a range that widens, and widens more when there are few recent quizzes. It is a guide, not a model
-  trained on real outcomes; replace `gpaFrom` in `src/modules/insights/engine.ts` when you have grades to learn from.
+- **Exam practice** is the average of the latest 10 quizzes, hidden until 5 are finished, plus how many of the class's
+  topics have been practised. It describes practice done and is never a predicted grade.
+- **Class level** decides which topics a student sees: their own year and the earlier years of the same stage
+  (`src/platform/levels.ts`).
 - 60 requests a minute per student, to keep a script from hammering the history queries.
 
 ### Curriculum

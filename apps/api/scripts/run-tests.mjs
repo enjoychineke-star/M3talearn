@@ -1,13 +1,13 @@
 /**
- * Runs the whole test suite against a real, throwaway Postgres. No Docker or installed database needed.
+ * Runs the whole test suite against a real, private Postgres. No Docker or installed database needed.
  * Every test file empties its database first, so files only run side by side when each lane has its own database.
  *
  *   npm test                      everything
  *   npm test -- auth quizzes      only files whose name contains one of these words
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { existsSync, readdirSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import EmbeddedPostgres from 'embedded-postgres';
@@ -21,7 +21,9 @@ if (files.length === 0) {
 }
 const lanes = Math.min(files.length, Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2))));
 const port = Number(process.env['TEST_DB_PORT'] ?? 54329);
-const dataDir = mkdtempSync(join(tmpdir(), 'm3ta-pg-'));
+// Creating a database server from nothing takes minutes on a slow disk, so the empty server is kept between runs.
+// Only this script uses it, and every test file wipes its database before it starts.
+const dataDir = join(root, '..', '..', '.pgdata', 'test');
 const postgres = new EmbeddedPostgres({
   databaseDir: dataDir,
   user: 'postgres',
@@ -29,7 +31,7 @@ const postgres = new EmbeddedPostgres({
   port,
   persistent: true,
   initdbFlags: ['--encoding=UTF8', '--locale=C'],
-  // Safe only because this database is thrown away.
+  // Safe only because nothing in this database matters.
   postgresFlags: ['-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'],
   onLog: () => undefined,
   onError: (e) => {
@@ -54,9 +56,13 @@ const run = (file, lane) =>
 let failed = 0;
 let passed = 0;
 try {
-  await postgres.initialise();
+  if (!existsSync(join(dataDir, 'PG_VERSION'))) await postgres.initialise();
   await postgres.start();
-  for (let lane = 0; lane < lanes; lane++) await postgres.createDatabase(`m3ta_test_${lane}`);
+  const client = postgres.getPgClient();
+  await client.connect();
+  const have = new Set((await client.query('SELECT datname FROM pg_database')).rows.map((r) => r.datname));
+  await client.end();
+  for (let lane = 0; lane < lanes; lane++) if (!have.has(`m3ta_test_${lane}`)) await postgres.createDatabase(`m3ta_test_${lane}`);
   const queue = [...files];
   await Promise.all(
     Array.from({ length: lanes }, async (_, lane) => {
@@ -73,7 +79,6 @@ try {
   );
 } finally {
   await postgres.stop().catch(() => undefined);
-  rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 console.log(`\n${passed} passed, ${failed} failed, ${files.length} files`);
 process.exit(failed === 0 ? 0 : 1);

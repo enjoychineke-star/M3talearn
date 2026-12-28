@@ -54,7 +54,7 @@ export function createPlanner(deps: { db: Db; limiter: RateLimiter; guard: Guard
         if (!plan) throw notFound('You have no plan for this week yet.');
         return plan;
       });
-      app.post('/api/planner/generate', student, async (request) => service.generate(principalOf(request).userId, zoneOf(request.query), parse(generateBody, request.body)));
+      app.post('/api/planner/generate', student, async (request) => service.generate(principalOf(request).userId, zoneOf(request.query), parse(generateBody, request.body), principalOf(request).level));
       app.post('/api/planner/sessions/:id', student, async (request, reply) => {
         await service.setDone(principalOf(request).userId, parse(sessionParams, request.params).id, parse(doneBody, request.body).done);
         return reply.code(204).send();

@@ -100,7 +100,7 @@ describe('admin: access and overview', () => {
     await w.platform.admin.createSubscription({ subscriberType: 'school', subscriberId: s.hillcrest, plan: 'campus', amountCents: 30_000, status: 'trialing' });
     const res = await s.admin.client.get('/api/admin/overview');
     assert.deepEqual(res.body, {
-      currency: 'USD',
+      currency: 'NGN',
       schools: { total: 2, active: 1 },
       teachers: { total: 3, active: 3 },
       students: { total: 3, activeThisWeek: 3 },
@@ -338,7 +338,7 @@ describe('admin: subscriptions, revenue and reports', () => {
     const res = await s.admin.client.get('/api/admin/revenue');
     assert.equal(res.status, 200);
     const b = res.body;
-    assert.equal(b['currency'], 'USD');
+    assert.equal(b['currency'], 'NGN');
     const months = b['months'] as Array<{ month: string; amountCents: number }>;
     assert.equal(months.length, 12);
     const by = (m: string): number => months.find((x) => x.month === m)?.amountCents ?? -1;
@@ -356,7 +356,7 @@ describe('admin: subscriptions, revenue and reports', () => {
     assert.equal(b['growthPct'], -0.7);
     assert.equal(b['churnPct'], 25, 'one of the four running 30 days ago has ended');
     assert.deepEqual(b['byPlan'], [
-      { plan: 'campus', label: 'Campus', amountCents: 30_000, subscribers: 1 },
+      { plan: 'campus', label: 'School group', amountCents: 30_000, subscribers: 1 },
       { plan: 'school', label: 'School', amountCents: 80_000, subscribers: 1 },
       { plan: 'pro', label: 'Student Pro', amountCents: 0, subscribers: 0 },
     ]);
@@ -373,7 +373,7 @@ describe('admin: subscriptions, revenue and reports', () => {
       assert.ok(!Number.isNaN(Date.parse(res.body['generatedAt'] as string)));
     }
     const subs = await s.admin.client.get('/api/admin/reports/subscriptions?range=all');
-    assert.equal(subs.body['columns'] instanceof Array && (subs.body['columns'] as string[])[4], 'Monthly amount (USD)');
+    assert.equal(subs.body['columns'] instanceof Array && (subs.body['columns'] as string[])[4], 'Monthly amount (NGN)');
     assert.equal((subs.body['rows'] as unknown[]).length, 5);
     const students = (await s.admin.client.get('/api/admin/reports/students?range=all')).body['rows'] as Array<Array<string | number>>;
     const amara = students.find((r) => r[0] === 'Amara Nwosu');

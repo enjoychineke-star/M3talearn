@@ -75,9 +75,9 @@ describe('quiz flow', () => {
     assert.equal(conf.percent, 60);
     assert.equal(conf.delta, 0);
     const topics = res.body['topics'] as { id: string; subject: string; subjectScore: number }[];
-    assert.equal(topics.length, 4);
+    assert.equal(topics.length, 15, 'no class chosen, so every topic');
     assert.ok(topics.every((t) => t.subjectScore === 70));
-    assert.ok(topics.some((t) => t.id === 'chain-rule' && t.subject === 'Calculus'));
+    assert.ok(topics.some((t) => t.id === 'chain-rule' && t.subject === 'Mathematics'));
   });
 
   it('is for students only', async () => {
@@ -112,7 +112,7 @@ describe('quiz flow', () => {
     assert.equal(r.review.length, 5);
     assert.equal(r.evaluation.confidence.before, 60);
     assert.ok(r.evaluation.confidence.after > 60 && r.evaluation.confidence.after <= 60 + MAX_SWING);
-    assert.equal(r.evaluation.subject.name, 'Calculus');
+    assert.equal(r.evaluation.subject.name, 'Mathematics');
     assert.ok(r.evaluation.subject.after > 70);
     assert.ok(r.evaluation.reasons.length >= 3);
     for (const a of answers.slice(0, 4)) assert.ok(a.next && !a.result, 'exactly one of next / result');
@@ -123,8 +123,8 @@ describe('quiz flow', () => {
     assert.equal(conf.delta, conf.percent - 60);
     assert.equal(conf.deltaLabel, 'after your last quiz');
     const topics = after.body['topics'] as { subject: string; subjectScore: number }[];
-    assert.ok(topics.filter((t) => t.subject === 'Calculus').every((t) => t.subjectScore === r.evaluation.subject.after));
-    assert.ok(topics.filter((t) => t.subject === 'Algebra').every((t) => t.subjectScore === 70), 'other subjects untouched');
+    assert.ok(topics.filter((t) => t.subject === 'Mathematics').every((t) => t.subjectScore === r.evaluation.subject.after));
+    assert.ok(topics.filter((t) => t.subject === 'Biology').every((t) => t.subjectScore === 70), 'other subjects untouched');
   });
 
   it('five wrong answers lower confidence, by at most 12 points', async () => {
@@ -148,7 +148,7 @@ describe('quiz flow', () => {
 
   it('counts a fast correct answer on a medium or hard question as a guess, whatever the browser claims', async () => {
     const { client } = await signedIn(w, 'student');
-    const start = await client.post('/api/quizzes', { topicId: 'differential-equations' });
+    const start = await client.post('/api/quizzes', { topicId: 'integration' });
     const quizId = start.body['quizId'] as string;
     let q = start.body['question'] as Question;
     let result: Answer['result'] = null;

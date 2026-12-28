@@ -3,6 +3,7 @@ import { addDays, localDay, mondayOf } from '../../platform/calendar.js';
 import { UUID_RE } from '../../platform/crypto.js';
 import type { Db } from '../../platform/db.js';
 import { notFound, rateLimited } from '../../platform/errors.js';
+import type { Level } from '../../platform/levels.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import { STARTING_SUBJECT_SCORE, type QuizzesApi } from '../quizzes/index.js';
 import { DAY_NAMES, generatePlan, toMinutes, type Constraints, type Task } from './generator.js';
@@ -98,10 +99,10 @@ export class PlannerService {
     return plan ? this.assemble(this.db, plan) : null;
   }
 
-  async generate(userId: string, timeZone: string, input: z.infer<typeof generateBody>): Promise<PlanOut> {
+  async generate(userId: string, timeZone: string, input: z.infer<typeof generateBody>, level: Level | null = null): Promise<PlanOut> {
     await this.throttle(userId, 'generate');
     const now = this.now();
-    const history = await this.quizzes.history(userId, now);
+    const history = await this.quizzes.history(userId, now, level);
     const today = localDay(now, timeZone);
     const constraints: Constraints = { days: [...new Set(input.constraints.days)].sort((a, b) => a - b), startTime: input.constraints.startTime, sessionMinutes: input.constraints.sessionMinutes };
 

@@ -16,7 +16,7 @@ const schema = z.object({
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().default('M3taLearn <no-reply@m3tadevs.com>'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  BILLING_CURRENCY: z.string().regex(/^[A-Z]{3}$/, 'use a 3-letter code such as USD or NGN').default('USD'),
+  BILLING_CURRENCY: z.string().regex(/^[A-Z]{3}$/, 'use a 3-letter code such as USD or NGN').default('NGN'),
   TUTOR_PROVIDER: z.enum(['offline', 'anthropic']).default('offline'),
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_BASE_URL: z.string().url().default('https://api.anthropic.com'),

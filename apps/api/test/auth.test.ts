@@ -15,10 +15,10 @@ describe('sign up and sign in', () => {
   it('registers a student, sets an httpOnly SameSite cookie, and /me works', async () => {
     const c = new Client(w.app, '10.9.0.1');
     const email = uniqueEmail('new');
-    const res = await c.post('/api/auth/register', { name: 'Ngozi Eze', email: email.toUpperCase(), password: PASSWORD });
+    const res = await c.post('/api/auth/register', { name: 'Ngozi Eze', email: email.toUpperCase(), password: PASSWORD, level: 'ss2' });
     assert.equal(res.status, 201);
     assert.equal(res.body['status'], 'authenticated');
-    assert.deepEqual(Object.keys(res.body['user'] as object).sort(), ['email', 'id', 'name', 'role']);
+    assert.deepEqual(Object.keys(res.body['user'] as object).sort(), ['email', 'id', 'level', 'name', 'role']);
     assert.equal((res.body['user'] as { role: string }).role, 'student');
     assert.equal((res.body['user'] as { email: string }).email, email, 'e-mail is stored in lower case');
     const cookie = res.setCookie.find((l) => l.startsWith('m3ta_session='));
@@ -42,11 +42,11 @@ describe('sign up and sign in', () => {
 
   it('refuses duplicate e-mails, short passwords and bad input with 409/422', async () => {
     const email = uniqueEmail('dup');
-    const a = await new Client(w.app, '10.9.0.2').post('/api/auth/register', { name: 'Dup One', email, password: PASSWORD });
+    const a = await new Client(w.app, '10.9.0.2').post('/api/auth/register', { name: 'Dup One', email, password: PASSWORD, level: 'jss1' });
     assert.equal(a.status, 201);
-    const dup = await new Client(w.app, '10.9.0.3').post('/api/auth/register', { name: 'Dup Two', email, password: PASSWORD });
+    const dup = await new Client(w.app, '10.9.0.3').post('/api/auth/register', { name: 'Dup Two', email, password: PASSWORD, level: 'jss1' });
     assert.equal(dup.status, 409);
-    const weak = await new Client(w.app, '10.9.0.4').post('/api/auth/register', { name: 'Weak', email: uniqueEmail('weak'), password: 'short' });
+    const weak = await new Client(w.app, '10.9.0.4').post('/api/auth/register', { name: 'Weak', email: uniqueEmail('weak'), password: 'short', level: 'jss1' });
     assert.equal(weak.status, 422);
     assert.ok((weak.body['error'] as { fields: Record<string, string> }).fields['password']);
     const junk = await new Client(w.app, '10.9.0.5').post('/api/auth/register', { name: '', email: 'nope', password: PASSWORD });

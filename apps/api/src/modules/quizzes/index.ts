@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../../platform/db.js';
 import { parse, principalOf, type Guard } from '../../platform/http.js';
+import type { Level } from '../../platform/levels.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import { answerBody, QuizService, type Mistake, type NewQuestion, type QuizHistory, type StudentPerformance } from './service.js';
 
@@ -17,8 +18,8 @@ export { QUIZ_LENGTH, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE } from './eval
 export interface QuizzesApi {
   /** Average, per-subject scores, trend and last activity for each student (students with no quizzes get nulls). */
   performance(userIds: readonly string[]): Promise<Map<string, StudentPerformance>>;
-  /** One student's finished quizzes (last 400 days), current numbers and per-topic accuracy. */
-  history(userId: string, now: Date): Promise<QuizHistory>;
+  /** One student's finished quizzes (last 400 days), current numbers and per-topic accuracy. `topics` are those of their class. */
+  history(userId: string, now: Date, level?: Level | null): Promise<QuizHistory>;
   /** The topics a student can be quizzed on (those with enough questions to fill a quiz). */
   topics(): Promise<ReadonlyArray<{ id: string; name: string; subject: string }>>;
   /** A question the student answered wrongly, for explaining it. Null unless they answered it, and got it wrong. */
@@ -41,7 +42,7 @@ const startBody = z.object({ topicId: z.string().min(1).max(60) });
 export function createQuizzes(deps: { db: Db; limiter: RateLimiter; guard: Guard }): QuizzesModule {
   const service = new QuizService(deps.db, deps.limiter);
   return {
-    api: { performance: (ids) => service.performance(ids), history: (userId, now) => service.history(userId, now),
+    api: { performance: (ids) => service.performance(ids), history: (userId, now, level) => service.history(userId, now, level),
       topics: () => service.topics(),
       mistake: (userId, quizId, position) => service.mistake(userId, quizId, position),
       publishQuestion: (question) => service.publishQuestion(question),
@@ -50,10 +51,10 @@ export function createQuizzes(deps: { db: Db; limiter: RateLimiter; guard: Guard
     },
     registerRoutes(app) {
       const student = { preHandler: deps.guard('student') };
-      app.get('/api/quizzes/topics', student, async (request) => service.overview(principalOf(request).userId));
+      app.get('/api/quizzes/topics', student, async (request) => service.overview(principalOf(request).userId, principalOf(request).level));
       app.post('/api/quizzes', student, async (request) => {
         const body = parse(startBody, request.body);
-        return service.start(principalOf(request).userId, body.topicId);
+        return service.start(principalOf(request).userId, body.topicId, principalOf(request).level);
       });
       app.post('/api/quizzes/:quizId/answer', student, async (request) => {
         const params = parse(z.object({ quizId: z.string().min(1).max(64) }), request.params);

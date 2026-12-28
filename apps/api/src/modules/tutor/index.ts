@@ -65,7 +65,7 @@ export function createTutor(deps: {
         reply.raw.on('close', () => {
           if (!reply.raw.writableFinished) stop.abort();
         });
-        const events = service.answer(principalOf(request).userId, body, stop.signal);
+        const events = service.answer(principalOf(request).userId, body, stop.signal, principalOf(request).level);
         // The first event decides between a normal HTTP error and a stream, so limits and outages get proper status codes.
         const first = await events.next();
         async function* lines(): AsyncGenerator<string> {
