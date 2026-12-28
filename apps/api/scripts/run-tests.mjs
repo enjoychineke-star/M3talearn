@@ -30,7 +30,7 @@ const postgres = new EmbeddedPostgres({
   password: 'postgres',
   port,
   persistent: true,
-  initdbFlags: ['--encoding=UTF8', '--locale=C'],
+  initdbFlags: ['--encoding=UTF8', '--locale=C', '--no-sync'],
   // Safe only because nothing in this database matters.
   postgresFlags: ['-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'],
   onLog: () => undefined,

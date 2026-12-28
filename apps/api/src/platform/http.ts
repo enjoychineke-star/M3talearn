@@ -60,10 +60,8 @@ export function registerHttp(app: FastifyInstance, config: Config): void {
     }
   });
 
-  app.setNotFoundHandler((request, reply) => {
-    void reply.code(404).send({ error: { code: 'not_found', message: 'Not found.' } });
-    void request;
-  });
+  // With a website to serve, serveFrontend answers unknown addresses instead.
+  if (!config.frontendDir) app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: { code: 'not_found', message: 'Not found.' } }));
 
   app.setErrorHandler((error: FastifyError | Error, request, reply) => {
     if (error instanceof AppError) {

@@ -1,7 +1,5 @@
 import cookie from '@fastify/cookie';
-import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { resolve } from 'node:path';
 import { createAdmin, type AdminApi } from './modules/admin/index.js';
 import { createAuth, type AuthApi } from './modules/auth/index.js';
 import { createAuthoring } from './modules/authoring/index.js';
@@ -18,6 +16,7 @@ import { createNotifications, type MailTransport } from './modules/notifications
 import { createQuizzes } from './modules/quizzes/index.js';
 import type { Config } from './platform/config.js';
 import type { Database } from './platform/db.js';
+import { serveFrontend } from './platform/frontend.js';
 import { registerHttp } from './platform/http.js';
 import { JobRunner, purgeFinishedJobs } from './platform/jobs.js';
 import type { Logger } from './platform/logger.js';
@@ -81,9 +80,7 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
 
   app.get('/api/health', async () => ({ status: 'ok' }));
 
-  if (config.frontendDir) {
-    await app.register(fastifyStatic, { root: resolve(config.frontendDir), index: ['index.html'], dotfiles: 'deny' });
-  }
+  if (config.frontendDir) await serveFrontend(app, config.frontendDir);
 
   const registerWorker = (runner: JobRunner): void => {
     notifications.registerWorker(runner);

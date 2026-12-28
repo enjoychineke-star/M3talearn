@@ -55,7 +55,8 @@ export interface Database extends Db {
 }
 
 export function createDatabase(connectionString: string, opts: { max?: number } = {}): Database {
-  const pool = new pg.Pool({ connectionString, max: opts.max ?? 10, idleTimeoutMillis: 30_000, statement_timeout: 15_000 });
+  // Opening a connection can cost half a second, and a page needs several: keep them between a student's clicks.
+  const pool = new pg.Pool({ connectionString, max: opts.max ?? 10, idleTimeoutMillis: 10 * 60_000, statement_timeout: 15_000 });
   pool.on('error', () => {
     /* an idle client dropped; the pool replaces it on next use */
   });
