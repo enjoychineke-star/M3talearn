@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "M3taLearn",
+    "slug": "m3talearn-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "m3talearn",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "bundleIdentifier": "com.m3tadevs.m3talearn",
+      "supportsTablet": true,
+      "infoPlist": {
+        "UIBackgroundModes": ["fetch", "remote-notification"]
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": ["group.com.m3tadevs.m3talearn"]
+      }
+    },
+    "android": {
+      "package": "com.m3tadevs.m3talearn",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0F14"
+      },
+      "permissions": [
+        "RECEIVE_BOOT_COMPLETED",
+        "POST_NOTIFICATIONS",
+        "ACCESS_NETWORK_STATE"
+      ]
+    },
+    "plugins": [
+      "expo-notifications",
+      "expo-sqlite",
+      "expo-background-fetch"
+    ]
+  }
+}

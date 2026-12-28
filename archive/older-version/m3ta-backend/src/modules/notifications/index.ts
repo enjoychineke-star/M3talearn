@@ -1,0 +1,56 @@
+import { z } from 'zod';
+import type { Config } from '../../platform/config.js';
+import type { Db } from '../../platform/db.js';
+import { enqueue, type WorkerRegistry } from '../../platform/jobs.js';
+import type { Logger } from '../../platform/logger.js';
+import { LogMail, SmtpMail, type MailTransport } from './mail.js';
+import { templates, type Rendered } from './templates.js';
+
+export { MemoryMail, type MailMessage, type MailTransport } from './mail.js';
+
+/**
+ * Notifications module: turns "something happened" into an e-mail, reliably.
+ *
+ * Callers pass their own transaction, so the e-mail is queued if and only if their change commits. The worker
+ * process sends it, retrying with back-off when the mail server is down. No module waits on a mail server.
+ */
+export interface Notifications {
+  sendPasswordReset(db: Db, to: { email: string; name: string }, resetUrl: string, minutes: number): Promise<void>;
+  sendPasswordChanged(db: Db, to: { email: string; name: string }): Promise<void>;
+  sendTwoFactorChanged(db: Db, to: { email: string; name: string }, enabled: boolean): Promise<void>;
+}
+
+const EMAIL_JOB = 'email.send';
+const emailPayload = z.object({ to: z.string().email().max(254), subject: z.string().min(1).max(200), text: z.string().min(1).max(5000) });
+
+export interface NotificationsModule {
+  readonly api: Notifications;
+  registerWorker(registry: WorkerRegistry): void;
+}
+
+export function createNotifications(deps: { config: Config; log: Logger; mail?: MailTransport }): NotificationsModule {
+  const transport: MailTransport = deps.mail ?? (deps.config.smtpUrl ? new SmtpMail(deps.config.smtpUrl, deps.config.mailFrom) : new LogMail(deps.log));
+
+  const queue = (db: Db, to: string, rendered: Rendered): Promise<string> => enqueue(db, EMAIL_JOB, { to, ...rendered }, { maxAttempts: 8 });
+
+  const api: Notifications = {
+    async sendPasswordReset(db, to, resetUrl, minutes) {
+      await queue(db, to.email, templates.passwordReset({ name: to.name, resetUrl, minutes }));
+    },
+    async sendPasswordChanged(db, to) {
+      await queue(db, to.email, templates.passwordChanged({ name: to.name }));
+    },
+    async sendTwoFactorChanged(db, to, enabled) {
+      await queue(db, to.email, templates.twoFactorChanged({ name: to.name, enabled }));
+    },
+  };
+
+  return {
+    api,
+    registerWorker(registry) {
+      registry.handle(EMAIL_JOB, async (payload) => {
+        await transport.send(emailPayload.parse(payload));
+      });
+    },
+  };
+}

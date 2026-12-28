@@ -1,0 +1,65 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { Db } from '../../platform/db.js';
+import { parse, principalOf, type Guard } from '../../platform/http.js';
+import type { RateLimiter } from '../../platform/rate-limit.js';
+import { answerBody, QuizService, type Mistake, type NewQuestion, type QuizHistory, type StudentPerformance } from './service.js';
+
+export { HISTORY_DAYS } from './service.js';
+export type { HistoryAttempt, Mistake, NewQuestion, QuizHistory, StudentPerformance } from './service.js';
+export { QUIZ_LENGTH, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE } from './evaluator.js';
+
+/**
+ * Quizzes module: the question bank, adaptive quizzes, and the evaluator that owns every student's confidence
+ * and subject averages. Nothing outside this module can change those numbers; others only read them through
+ * this interface.
+ */
+export interface QuizzesApi {
+  /** Average, per-subject scores, trend and last activity for each student (students with no quizzes get nulls). */
+  performance(userIds: readonly string[]): Promise<Map<string, StudentPerformance>>;
+  /** One student's finished quizzes (last 400 days), current numbers and per-topic accuracy. */
+  history(userId: string, now: Date): Promise<QuizHistory>;
+  /** The topics a student can be quizzed on (those with enough questions to fill a quiz). */
+  topics(): Promise<ReadonlyArray<{ id: string; name: string; subject: string }>>;
+  /** A question the student answered wrongly, for explaining it. Null unless they answered it, and got it wrong. */
+  mistake(userId: string, quizId: string, position: number): Promise<Mistake | null>;
+  /** Adds one approved question to the bank (and its topic if new). Repeating the same id changes nothing. */
+  publishQuestion(question: NewQuestion): Promise<void>;
+  /** Takes a question out of use without deleting it. Returns false when there is no such question. */
+  retireQuestion(id: string): Promise<boolean>;
+  /** How many questions each topic has; topics with none are left out. */
+  questionCounts(topicIds: readonly string[]): Promise<Map<string, number>>;
+}
+
+export interface QuizzesModule {
+  readonly api: QuizzesApi;
+  registerRoutes(app: FastifyInstance): void;
+}
+
+const startBody = z.object({ topicId: z.string().min(1).max(60) });
+
+export function createQuizzes(deps: { db: Db; limiter: RateLimiter; guard: Guard }): QuizzesModule {
+  const service = new QuizService(deps.db, deps.limiter);
+  return {
+    api: { performance: (ids) => service.performance(ids), history: (userId, now) => service.history(userId, now),
+      topics: () => service.topics(),
+      mistake: (userId, quizId, position) => service.mistake(userId, quizId, position),
+      publishQuestion: (question) => service.publishQuestion(question),
+      retireQuestion: (id) => service.retireQuestion(id),
+      questionCounts: (ids) => service.questionCounts(ids),
+    },
+    registerRoutes(app) {
+      const student = { preHandler: deps.guard('student') };
+      app.get('/api/quizzes/topics', student, async (request) => service.overview(principalOf(request).userId));
+      app.post('/api/quizzes', student, async (request) => {
+        const body = parse(startBody, request.body);
+        return service.start(principalOf(request).userId, body.topicId);
+      });
+      app.post('/api/quizzes/:quizId/answer', student, async (request) => {
+        const params = parse(z.object({ quizId: z.string().min(1).max(64) }), request.params);
+        const body = parse(answerBody, request.body);
+        return service.answer(principalOf(request).userId, params.quizId, body);
+      });
+    },
+  };
+}

@@ -1,0 +1,42 @@
+import { createInterface } from 'node:readline/promises';
+import { buildApp } from '../src/app.js';
+import { loadConfig } from '../src/platform/config.js';
+import { createDatabase } from '../src/platform/db.js';
+import { migrate } from '../src/platform/migrate.js';
+
+/**
+ * Creates an account with any role. The web only ever creates students; teachers and admins start here.
+ *   npm run user:create -- --role teacher --email ada@school.org --name "Ada Okafor"
+ * The password is read from the terminal (or the M3TA_PASSWORD variable) and is never printed.
+ */
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+const role = arg('role');
+const email = arg('email');
+const name = arg('name');
+if ((role !== 'student' && role !== 'teacher' && role !== 'admin') || !email || !name) {
+  console.error('Usage: npm run user:create -- --role student|teacher|admin --email <email> --name "<full name>"');
+  process.exit(1);
+}
+
+let password = process.env['M3TA_PASSWORD'];
+if (!password) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  password = await rl.question('Password (10+ characters): ');
+  rl.close();
+}
+
+const config = loadConfig();
+const db = createDatabase(config.databaseUrl, { max: 2 });
+await migrate(db);
+const { auth, app } = await buildApp({ config: { ...config, logLevel: 'silent' }, db });
+try {
+  const user = await auth.createUser({ email, name, role, password });
+  console.log(`Created ${user.role} ${user.email} (${user.id})`);
+} finally {
+  await app.close();
+  await db.close();
+}
