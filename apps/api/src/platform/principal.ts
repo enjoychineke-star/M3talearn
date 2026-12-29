@@ -10,6 +10,8 @@ export interface Principal {
   readonly sessionId: string;
   /** The class a student is in. Null for everyone else, and until a student chooses. */
   readonly level: Level | null;
+  /** Whether they have shown that their e-mail address is theirs. */
+  readonly emailVerified: boolean;
 }
 
 declare module 'fastify' {

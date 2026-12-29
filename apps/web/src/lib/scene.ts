@@ -10,10 +10,10 @@ interface Pointer { x: number; y: number }
 
 
 
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Shared, smoothed pointer position in the range -1..1. */
-const pointer: Pointer = { x: 0, y: 0 };
+export const pointer: Pointer = { x: 0, y: 0 };
 
 const LOGO: Shape = {
   viewBox: '0 0 100 67',
@@ -331,132 +331,5 @@ export function initParallax(): () => void {
   return () => {
     window.removeEventListener('pointermove', onMove);
     cancelAnimationFrame(raf);
-  };
-}
-
-/**
- * Slowly rotating 3D point cloud with perspective projection and proximity lines.
- */
-export function initBackground(canvas: HTMLCanvasElement): { stop: () => void; } {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return { stop() {} };
-
-  let points: { x: number; y: number; z: number; r: number; }[] = [];
-  let width = 0;
-  let height = 0;
-  let raf = 0;
-  let running = false;
-  const FOCAL = 900;
-
-  const resize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    width = window.innerWidth;
-    height = window.innerHeight;
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.max(36, Math.min(96, Math.round((width * height) / 20000)));
-    points = Array.from({ length: count }, () => ({
-      x: Math.random() * 2 - 1,
-      y: Math.random() * 2 - 1,
-      z: Math.random() * 2 - 1,
-      r: 0.7 + Math.random() * 1.3,
-    }));
-  };
-
-  const draw = (time: number) => {
-    ctx.clearRect(0, 0, width, height);
-    const spread = Math.min(Math.max(width, height) * 0.62, 720);
-    const yaw = time * 0.00004 + pointer.x * 0.35;
-    const pitch = 0.25 + pointer.y * 0.18;
-    const cosY = Math.cos(yaw);
-    const sinY = Math.sin(yaw);
-    const cosP = Math.cos(pitch);
-    const sinP = Math.sin(pitch);
-    const cx = width / 2;
-    const cy = height / 2;
-
-    const projected: { sx: number; sy: number; depth: number; r: number; wx: number; wy: number; wz: number; }[] = points.map((p) => {
-      const x1 = p.x * cosY - p.z * sinY;
-      const z1 = p.x * sinY + p.z * cosY;
-      const y2 = p.y * cosP - z1 * sinP;
-      const z2 = p.y * sinP + z1 * cosP;
-      const scale = FOCAL / (FOCAL + z2 * spread);
-      return {
-        sx: cx + x1 * spread * scale,
-        sy: cy + y2 * spread * scale,
-        depth: (z2 + 1) / 2, // 0 near .. 1 far
-        r: p.r * scale,
-        wx: x1,
-        wy: y2,
-        wz: z2,
-      };
-    });
-
-    ctx.lineWidth = 1;
-    for (let i = 0; i < projected.length; i += 1) {
-      const a = projected[i]!;
-      for (let j = i + 1; j < projected.length; j += 1) {
-        const b = projected[j]!;
-        const dx = a.wx - b.wx;
-        const dy = a.wy - b.wy;
-        const dz = a.wz - b.wz;
-        const dist = dx * dx + dy * dy + dz * dz;
-        if (dist < 0.1) {
-          const alpha = (1 - dist / 0.1) * 0.22 * (1 - (a.depth + b.depth) / 2 * 0.7);
-          ctx.strokeStyle = `rgba(108,140,255,${alpha.toFixed(3)})`;
-          ctx.beginPath();
-          ctx.moveTo(a.sx, a.sy);
-          ctx.lineTo(b.sx, b.sy);
-          ctx.stroke();
-        }
-      }
-    }
-    for (const p of projected) {
-      ctx.fillStyle = `rgba(167,176,192,${(0.15 + 0.6 * (1 - p.depth)).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, Math.max(p.r, 0.5), 0, Math.PI * 2);
-      ctx.fill();
-    }
-  };
-
-  const loop = (time: number) => {
-    draw(time);
-    raf = running ? requestAnimationFrame(loop) : 0;
-  };
-
-  const start = () => {
-    if (running || prefersReducedMotion()) return;
-    running = true;
-    raf = requestAnimationFrame(loop);
-  };
-  const stop = () => {
-    running = false;
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
-  };
-
-  let resizeFrame = 0;
-  const onResize = () => {
-    cancelAnimationFrame(resizeFrame);
-    resizeFrame = requestAnimationFrame(() => {
-      resize();
-      if (!running) draw(performance.now());
-    });
-  };
-  const onVisibility = () => (document.hidden ? stop() : start());
-  window.addEventListener('resize', onResize);
-  document.addEventListener('visibilitychange', onVisibility);
-
-  resize();
-  draw(0);
-  start();
-  return {
-    stop() {
-      stop();
-      cancelAnimationFrame(resizeFrame);
-      window.removeEventListener('resize', onResize);
-      document.removeEventListener('visibilitychange', onVisibility);
-    },
   };
 }

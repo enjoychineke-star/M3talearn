@@ -8,7 +8,10 @@ import { parse, principalOf, type Guard } from '../../platform/http.js';
 import type { WorkerRegistry } from '../../platform/jobs.js';
 import type { Logger } from '../../platform/logger.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
+import type { CurriculumApi } from '../curriculum/index.js';
+import type { GuidanceApi } from '../guidance/index.js';
 import type { NotesApi } from '../notes/index.js';
+import type { QuizzesApi } from '../quizzes/index.js';
 import { cardBody, deckBody, FlashcardsService, generateBody, reviewBody, studyQuery } from './service.js';
 import { AnthropicCardWriter, ExtractiveCardWriter, type CardWriter } from './writer.js';
 
@@ -16,7 +19,7 @@ export type { CardRequest, CardResult, CardWriter } from './writer.js';
 
 /**
  * Flashcards module: decks of cards made from a student's own notes (every card quotes the note, and the quote is
- * checked by code) or written by hand, studied with spaced repetition. It owns only its decks, cards and answers; notes
+ * checked by code), from a syllabus topic, from questions they got wrong, or written by hand, studied with spaced repetition. It owns only its decks, cards and answers; notes
  * are read through the notes module's interface. Without an AI provider a basic writer builds cards from the note's
  * own sentences, so the feature always works.
  */
@@ -37,6 +40,9 @@ export function createFlashcards(deps: {
   limiter: RateLimiter;
   guard: Guard;
   notes: NotesApi;
+  quizzes: Pick<QuizzesApi, 'history' | 'recentMistakes' | 'workedExamples'>;
+  curriculum: Pick<CurriculumApi, 'notes'>;
+  guidance: GuidanceApi;
   config: FlashcardsConfig;
   provider: TutorConfig;
   log: Logger;
@@ -49,6 +55,9 @@ export function createFlashcards(deps: {
     limiter: deps.limiter,
     writer: deps.writer ?? writerFor(deps.provider),
     notes: deps.notes,
+    quizzes: deps.quizzes,
+    curriculum: deps.curriculum,
+    guidance: deps.guidance,
     config: deps.config,
     provider: deps.provider,
     log: deps.log,
@@ -61,6 +70,7 @@ export function createFlashcards(deps: {
       const user = (request: Parameters<typeof principalOf>[0]): string => principalOf(request).userId;
       const id = (request: { params: unknown }): string => parse(idParams, request.params).id;
 
+      app.get('/api/flashcards/suggestions', student, async (request) => service.suggestions(user(request), principalOf(request).level));
       app.get('/api/flashcards/decks', student, async (request) => service.decks(user(request)));
       app.post('/api/flashcards/decks', student, async (request, reply) => reply.code(201).send(await service.createDeck(user(request), parse(deckBody, request.body).title)));
       app.get('/api/flashcards/decks/:id', student, async (request) => service.deck(user(request), id(request)));

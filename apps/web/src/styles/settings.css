@@ -1,0 +1,26 @@
+/* Settings. Needs tutor.css for the chat preview. */
+.plain .card { margin-bottom: 18px; }
+.plain .card h2 { margin: 0 0 4px; font-size: 19px; }
+.look { margin: 20px 0 0; padding: 0; border: 0; min-width: 0; }
+.look legend { padding: 0; margin-bottom: 8px; font-size: 14.5px; font-weight: 600; }
+.look__row { display: flex; flex-wrap: wrap; gap: 8px; }
+.look__pick { position: relative; }
+.look__pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.look__pick span { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: rgb(var(--inset-rgb) / 0.7); color: var(--muted); font-size: 14.5px; font-weight: 500; }
+.look__pick:hover span { color: var(--text); border-color: var(--muted); }
+.look__pick input:checked + span { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); color: var(--text); }
+.look__pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+.look--accent .look__pick span::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--swatch); }
+.look [data-value="blue"] { --swatch: #6c8cff; }
+.look [data-value="violet"] { --swatch: #a78bfa; }
+.look [data-value="pink"] { --swatch: #f472b6; }
+.look [data-value="green"] { --swatch: #4ade80; }
+.look [data-value="orange"] { --swatch: #fb923c; }
+.look [data-value="aqua"] { --swatch: #22d3ee; }
+.look__note { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.look__chat { margin-top: 16px; padding: 6px; border: 1px solid var(--line-soft); border-radius: 20px; }
+.look__chat .thread { height: auto; overflow: hidden; padding: 18px 16px; }
+.plain .card > .btn { margin-top: 18px; }
+/* The heading above already says it; the legend stays for screen readers. */
+.plain .card .levels legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.plain .card .levels { margin-top: 14px; }

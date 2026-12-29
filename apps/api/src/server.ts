@@ -7,7 +7,9 @@ const config = loadConfig();
 const db = createDatabase(config.databaseUrl);
 
 const ran = await migrate(db);
-const { app } = await buildApp({ config, db });
+const { app, loadQuestionBank } = await buildApp({ config, db });
+const bank = await loadQuestionBank();
+if (bank.changed) app.log.info({ questions: bank.questions }, 'loaded the question bank');
 if (ran.length > 0) app.log.info({ migrations: ran }, 'applied migrations');
 
 if (config.env === 'production' && !config.smtpUrl) app.log.warn('SMTP_URL is empty: password-reset e-mails will not reach anyone');

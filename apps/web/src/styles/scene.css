@@ -32,7 +32,7 @@
 .xl--solid .xl__layer:not(.xl__layer--front) svg { fill: var(--c); }
 .xl__glow {
   position: absolute; inset: -30%; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(108, 140, 255, 0.3), rgba(108, 140, 255, 0.08) 55%, transparent 78%);
+  background: radial-gradient(closest-side, rgb(var(--accent-rgb) / 0.3), rgb(var(--accent-rgb) / 0.08) 55%, transparent 78%);
   transform: translateZ(-90px);
 }
 .xl--star .xl__glow { display: none; }
@@ -47,7 +47,7 @@
 }
 .orbit__ring {
   width: 100%; height: 100%; border-radius: 50%; position: relative;
-  border: 1px solid rgba(167, 176, 192, 0.24);
+  border: 1px solid rgb(var(--muted-rgb) / 0.24);
   transform-style: preserve-3d; animation: spin 22s linear infinite;
 }
 .orbit__ring i {
@@ -56,7 +56,7 @@
 }
 .orbit--1 { --s: 440px; }
 .orbit--2 { --s: 560px; --tx: 64deg; --ty: 28deg; }
-.orbit--2 .orbit__ring { animation-duration: 34s; animation-direction: reverse; border-color: rgba(167, 176, 192, 0.14); }
+.orbit--2 .orbit__ring { animation-duration: 34s; animation-direction: reverse; border-color: rgb(var(--muted-rgb) / 0.14); }
 .orbit--2 .orbit__ring i { background: var(--teal); box-shadow: 0 0 16px 2px var(--teal); }
 .orbit--small { --s: 250px; }
 
@@ -106,6 +106,18 @@
 .cube__face--bottom { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2)); background: var(--c-side); }
 .cube__label { font: 700 38px/1 var(--font-ui); color: rgba(11, 15, 20, 0.78); }
 .cube--accent .cube__label, .cube--teal .cube__label { color: rgba(255, 255, 255, 0.92); }
+
+/* Cubes take the colour the student chose. Blue is the original, drawn by the rules above. */
+[data-accent]:not([data-accent="blue"]) .cube--accent {
+  --c-front: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, white), color-mix(in srgb, var(--accent) 72%, black));
+  --c-side: linear-gradient(180deg, color-mix(in srgb, var(--accent) 58%, black), color-mix(in srgb, var(--accent) 40%, black));
+  --c-top: linear-gradient(135deg, color-mix(in srgb, var(--accent) 45%, white), color-mix(in srgb, var(--accent) 88%, white));
+}
+[data-mode="light"] .cube:not(.cube--accent, .cube--teal, .cube--metal) {
+  --c-front: linear-gradient(180deg, #dfe5f1, #c3cde0);
+  --c-side: linear-gradient(180deg, #b3bfd5, #a1aec8);
+  --c-top: linear-gradient(135deg, #f7f9fd, #dbe2ef);
+}
 
 /* ---------- Keyframes ---------- */
 @keyframes xl-sway {

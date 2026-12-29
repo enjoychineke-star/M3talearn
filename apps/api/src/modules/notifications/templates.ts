@@ -27,6 +27,24 @@ export const templates = {
     };
   },
 
+  emailCode(data: { name: string; code: string; minutes: number }): Rendered {
+    return {
+      subject: `${data.code} is your M3taLearn code`,
+      text: [
+        `Hi ${oneLine(data.name)},`,
+        '',
+        'Welcome to M3taLearn. Type this code on the page to confirm your e-mail address:',
+        '',
+        data.code,
+        '',
+        `It works for ${data.minutes} minutes. Never give it to anyone: we will not ask you for it.`,
+        'If you did not sign up, you can ignore this e-mail.',
+        '',
+        'The M3taLearn team',
+      ].join('\n'),
+    };
+  },
+
   invitation(data: { name: string; link: string; days: number }): Rendered {
     return {
       subject: 'Your M3taLearn teacher account',

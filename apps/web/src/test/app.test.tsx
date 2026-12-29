@@ -26,18 +26,15 @@ describe('signing in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await screen.findByRole('heading', { name: /Ada$/ });
   });
-  it('will not create an account without a class, then sends the class chosen', async () => {
+  it('creates an account without asking for a class', async () => {
     const sent = open('/signup', { 'GET /api/me': OUT, 'POST /api/auth/register': [201, { status: 'authenticated', user: ADA }], 'GET /api/dashboard/overview': [200, DASH] });
     await screen.findByRole('heading', { name: 'Create your account' });
     type('Full name', 'Ada Okafor');
     type('Email', ADA.email);
     type('Password', 'long-enough-1');
+    expect(screen.queryByLabelText('SS 2')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(screen.getByText('Choose your class.')).toBeTruthy();
-    expect(sent.some((s) => s.key.startsWith('POST'))).toBe(false);
-    fireEvent.click(screen.getByLabelText('SS 2'));
-    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-    await waitFor(() => expect(sent.find((s) => s.key.startsWith('POST'))?.body).toEqual({ name: 'Ada Okafor', email: ADA.email, password: 'long-enough-1', level: 'ss2' }));
+    await waitFor(() => expect(sent.find((s) => s.key.startsWith('POST'))?.body).toEqual({ name: 'Ada Okafor', email: ADA.email, password: 'long-enough-1' }));
   });
   it('asks for the second step when the account has one, and shows a wrong code', async () => {
     const sent = open('/login', { 'GET /api/me': OUT, 'POST /api/auth/login': [200, { status: 'two_factor_required', challengeId: 'c1', expiresInSec: 300 }], 'POST /api/auth/2fa/verify': [401, { error: { code: 'invalid_code', message: 'That code is not right.' } }] });
@@ -70,9 +67,18 @@ describe('the dashboard', () => {
     await screen.findByText("We couldn't save that. Try again.");
     expect(tick.getAttribute('aria-pressed')).toBe('false');
   });
-  it('asks a student with no class to choose one first', async () => {
-    open('/dashboard', { 'GET /api/me': [200, { ...ADA, level: null }] });
-    await screen.findByRole('heading', { name: 'Which class are you in?' });
+  it('asks a student with no class for it on a form of its own, then lets them in', async () => {
+    const sent = open('/dashboard', { 'GET /api/me': [200, { ...ADA, level: null }], 'PUT /api/me/level': [204], 'PUT /api/guidance/track': [200, {}], 'GET /api/dashboard/overview': [200, DASH] });
+    await screen.findByRole('heading', { name: 'Welcome, Ada' });
+    fireEvent.click(screen.getByRole('button', { name: 'Start learning' }));
+    expect(screen.getByText('Choose your class.')).toBeTruthy();
+    expect(screen.queryByLabelText('Science')).toBeNull();
+    fireEvent.click(screen.getByLabelText('SS 2'));
+    fireEvent.click(screen.getByLabelText('Science'));
+    fireEvent.click(screen.getByRole('button', { name: 'Start learning' }));
+    await screen.findByText('WAEC practice');
+    expect(sent.find((s) => s.key === 'PUT /api/me/level')?.body).toEqual({ level: 'ss2' });
+    expect(sent.find((s) => s.key === 'PUT /api/guidance/track')?.body).toEqual({ track: 'science' });
   });
   it('takes a teacher who opens a student page to their dashboard, and an admin to theirs', async () => {
     open('/quiz', { 'GET /api/me': [200, { ...ADA, role: 'teacher', level: null }], 'GET /api/teacher/classes': [200, { classes: [] }] });

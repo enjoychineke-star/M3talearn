@@ -102,7 +102,7 @@ describe('assignments', () => {
     expect(sent.some((s) => s.key === 'POST /api/quizzes')).toBe(false);
   });
   it('still offers ordinary quizzes when the assignments cannot be read', async () => {
-    open('/quiz', { 'GET /api/me': [200, ADA], 'GET /api/quizzes/topics': [200, { confidence: { percent: 60, delta: 0 }, topics: [{ id: 't', name: 'Algebra', subject: 'Mathematics', subjectScore: 60, tried: false }] }], 'GET /api/assignments': [500, {}] });
+    open('/quiz', { 'GET /api/me': [200, ADA], 'GET /api/quizzes/topics': [200, { confidence: { percent: 60, delta: 0 }, topics: [{ id: 't', name: 'Algebra', subject: 'Mathematics', subjectScore: 60, tried: false, level: 'ss2', questions: 14, fresh: 14 }] }], 'GET /api/assignments': [500, {}] });
     await screen.findByText('Algebra');
     expect(screen.getAllByText(/couldn't load the quizzes your teacher set/).length).toBeGreaterThan(0);
   });

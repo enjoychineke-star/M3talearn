@@ -15,15 +15,16 @@ export interface UserRow {
   mfa_last_step: number | null;
   created_at: Date;
   last_login_at: Date | null;
+  email_verified_at: Date | null;
 }
 
 export const userByEmail = (db: Db, email: string) => db.first<UserRow>('SELECT * FROM users WHERE email = $1', [email]);
 export const userById = (db: Db, id: string) => db.first<UserRow>('SELECT * FROM users WHERE id = $1', [id]);
 
-export async function insertUser(db: Db, u: { email: string; name: string; role: Role; level: Level | null; passwordHash: string }): Promise<UserRow> {
+export async function insertUser(db: Db, u: { email: string; name: string; role: Role; level: Level | null; passwordHash: string; verified: boolean }): Promise<UserRow> {
   const row = await db.first<UserRow>(
-    'INSERT INTO users (email, name, role, password_hash, level) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-    [u.email, u.name, u.role, u.passwordHash, u.level],
+    'INSERT INTO users (email, name, role, password_hash, level, email_verified_at) VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() END) RETURNING *',
+    [u.email, u.name, u.role, u.passwordHash, u.level, u.verified],
   );
   if (!row) throw new Error('insert failed');
   return row;
@@ -41,12 +42,13 @@ export interface SessionJoin {
   name: string;
   role: Role;
   level: Level | null;
+  email_verified: boolean;
   last_seen_at: Date;
 }
 
 export const sessionByHash = (db: Db, tokenHash: Buffer) =>
   db.first<SessionJoin>(
-    `SELECT s.id AS session_id, u.id AS user_id, u.name, u.role, u.level, s.last_seen_at
+    `SELECT s.id AS session_id, u.id AS user_id, u.name, u.role, u.level, u.email_verified_at IS NOT NULL AS email_verified, s.last_seen_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.status = 'active'`,
     [tokenHash],

@@ -23,7 +23,9 @@ export const newPasswordSchema = z.string().min(10, 'Use at least 10 characters.
 
 export const levelSchema = z.enum(LEVELS, { errorMap: () => ({ message: 'Choose your class.' }) });
 
-export const registerBody = z.object({ name: nameSchema, email: emailSchema, password: newPasswordSchema, level: levelSchema });
+export const registerBody = z.object({ name: nameSchema, email: emailSchema, password: newPasswordSchema, level: levelSchema.optional() });
+
+export const emailCodeBody = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from the e-mail.') });
 
 export const levelBody = z.object({ level: levelSchema });
 

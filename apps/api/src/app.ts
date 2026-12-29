@@ -4,10 +4,12 @@ import { createAdmin, type AdminApi } from './modules/admin/index.js';
 import { createAuth, type AuthApi } from './modules/auth/index.js';
 import { createAuthoring } from './modules/authoring/index.js';
 import type { QuestionWriter } from './modules/authoring/index.js';
+import { createExams } from './modules/exams/index.js';
 import { createFlashcards, type CardWriter } from './modules/flashcards/index.js';
 import { createNotes, type NotesApi } from './modules/notes/index.js';
 import { createClasses } from './modules/classes/index.js';
 import { createCurriculum } from './modules/curriculum/index.js';
+import { createGuidance } from './modules/guidance/index.js';
 import { createInsights } from './modules/insights/index.js';
 import { createPlanner } from './modules/planner/index.js';
 import { createTutor } from './modules/tutor/index.js';
@@ -33,6 +35,8 @@ export interface Platform {
   readonly auth: AuthApi;
   readonly admin: AdminApi;
   readonly notes: NotesApi;
+  /** Loads the questions made from the curriculum notes. The server does this when it starts; most tests do without. */
+  readonly loadQuestionBank: () => Promise<{ questions: number; changed: boolean }>;
 }
 
 export async function buildApp(deps: { config: Config; db: Database; mail?: MailTransport; now?: () => number; tutorModel?: TutorModel; questionWriter?: QuestionWriter; cardWriter?: CardWriter }): Promise<Platform> {
@@ -58,12 +62,14 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
   const classes = createClasses({ db, limiter, guard: auth.guard, auth: auth.api, quizzes: quizzes.api, curriculum: curriculum.api });
 
   const clock = deps.now ? () => new Date(deps.now?.() ?? Date.now()) : undefined;
-  const planner = createPlanner({ db, limiter, guard: auth.guard, quizzes: quizzes.api, ...(clock ? { now: clock } : {}) });
-  const insights = createInsights({ db, limiter, guard: auth.guard, quizzes: quizzes.api, planner: planner.api, ...(clock ? { now: clock } : {}) });
-  const tutor = createTutor({ db, limiter, guard: auth.guard, config: config.tutor, quizzes: quizzes.api, log, ...(deps.tutorModel ? { model: deps.tutorModel } : {}), ...(clock ? { now: clock } : {}) });
+  const guidance = createGuidance({ db, limiter, guard: auth.guard, quizzes: quizzes.api, curriculum: curriculum.api });
+  const exams = createExams({ db, limiter, guard: auth.guard, quizzes: quizzes.api, curriculum: curriculum.api, ...(clock ? { now: clock } : {}) });
+  const planner = createPlanner({ db, limiter, guard: auth.guard, quizzes: quizzes.api, guidance: guidance.api, ...(clock ? { now: clock } : {}) });
+  const insights = createInsights({ db, limiter, guard: auth.guard, quizzes: quizzes.api, planner: planner.api, guidance: guidance.api, ...(clock ? { now: clock } : {}) });
+  const tutor = createTutor({ db, limiter, guard: auth.guard, config: config.tutor, quizzes: quizzes.api, curriculum: curriculum.api, log, ...(deps.tutorModel ? { model: deps.tutorModel } : {}), ...(clock ? { now: clock } : {}) });
   const authoring = createAuthoring({ db, limiter, guard: auth.guard, quizzes: quizzes.api, curriculum: curriculum.api, config: config.authoring, provider: config.tutor, log, ...(deps.questionWriter ? { writer: deps.questionWriter } : {}), ...(clock ? { now: clock } : {}) });
   const notes = createNotes({ db, limiter, guard: auth.guard, ...(clock ? { now: clock } : {}) });
-  const flashcards = createFlashcards({ db, limiter, guard: auth.guard, notes: notes.api, config: config.flashcards, provider: config.tutor, log, ...(deps.cardWriter ? { writer: deps.cardWriter } : {}), ...(clock ? { now: clock } : {}) });
+  const flashcards = createFlashcards({ db, limiter, guard: auth.guard, notes: notes.api, quizzes: quizzes.api, curriculum: curriculum.api, guidance: guidance.api, config: config.flashcards, provider: config.tutor, log, ...(deps.cardWriter ? { writer: deps.cardWriter } : {}), ...(clock ? { now: clock } : {}) });
   const admin = createAdmin({ db, config, guard: auth.guard, auth: auth.api, classes: classes.api, quizzes: quizzes.api, ...(deps.now ? { now: () => new Date(deps.now?.() ?? Date.now()) } : {}) });
 
   auth.registerRoutes(app);
@@ -71,6 +77,8 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
   quizzes.registerRoutes(app);
   classes.registerRoutes(app);
   admin.registerRoutes(app);
+  exams.registerRoutes(app);
+  guidance.registerRoutes(app);
   planner.registerRoutes(app);
   tutor.registerRoutes(app);
   authoring.registerRoutes(app);
@@ -94,5 +102,7 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
     runner.every('platform.jobs-purge', 6 * 60 * 60_000, async ({ db: jobsDb }) => void (await purgeFinishedJobs(jobsDb)));
   };
 
-  return { app, registerWorker, auth: auth.api, admin: admin.api, notes: notes.api };
+  const loadQuestionBank = () => quizzes.api.syncBank(curriculum.api.allNotes().map((t, position) => ({ id: t.id, name: t.name, subject: t.subjectName, level: t.level, position, facts: t.facts })));
+
+  return { app, loadQuestionBank, registerWorker, auth: auth.api, admin: admin.api, notes: notes.api };
 }

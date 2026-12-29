@@ -104,7 +104,7 @@ describe('flashcards (basic mode)', () => {
   it('refuses bad input and unknown fields', async () => {
     const { client } = await signedIn(w, 'student');
     const noteId = await note(client);
-    for (const body of [{}, { noteId: 'nope' }, { noteId, count: 2 }, { noteId, count: 21 }, { noteId, count: 5.5 }, { noteId, focus: 'x'.repeat(201) }, { noteId, extra: true }, { noteId, deckId: 'nope' }]) {
+    for (const body of [{}, { noteId: 'nope' }, { noteId, count: 2 }, { noteId, count: 31 }, { noteId, count: 5.5 }, { noteId, focus: 'x'.repeat(201) }, { noteId, extra: true }, { noteId, deckId: 'nope' }]) {
       assert.equal((await client.post('/api/flashcards/generate', body)).status, 422, JSON.stringify(body));
     }
     assert.equal((await client.post('/api/flashcards/decks', { title: '' })).status, 422);

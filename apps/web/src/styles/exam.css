@@ -1,0 +1,23 @@
+/* JAMB practice. Uses the quiz page's cards, options and review; this file adds the clock and the question map. */
+.exam__gap { margin-top: 24px; }
+.exam__note { margin: 0 0 12px; }
+.exam__note a { color: var(--accent-text); }
+.sit__bar { position: sticky; top: 72px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
+.sit__bar .btn[aria-pressed="true"] { color: var(--text); background: var(--accent-soft); }
+.sit__clock { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--font-mono); font-size: 20px; font-weight: 600; white-space: nowrap; }
+.sit__clock .ico { width: 18px; height: 18px; color: var(--muted); }
+.sit__clock--low { color: var(--danger-text); }
+.sit__map { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; margin: 14px 0 18px; }
+.dotq { height: 36px; border: 1px solid var(--line); border-radius: 9px; background: none; color: var(--muted); font-family: var(--font-mono); font-size: 13px; }
+.dotq:hover { color: var(--text); border-color: var(--muted); }
+.dotq--done { border-color: rgb(var(--accent-rgb) / 0.6); background: rgb(var(--accent-rgb) / 0.2); color: var(--text); }
+.dotq[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sit__sure { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sit__sure p { flex: 1 1 260px; margin: 0; color: var(--text-2); }
+.bytopic .meter { flex: 1 1 120px; max-width: 260px; }
+@media (max-width: 640px) {
+  .sit__bar { top: 68px; flex-direction: column-reverse; align-items: stretch; gap: 6px; }
+  .sit__bar .picks { flex-wrap: nowrap; overflow-x: auto; }
+  .sit__bar .btn { flex: none; }
+  .sit__clock { justify-content: center; }
+}

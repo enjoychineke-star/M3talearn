@@ -12,7 +12,7 @@ import { PageStyles } from '../ui/PageStyles';
 export const INTRO_SEEN = 'm3ta.onboarding.seen';
 
 const SLIDES = [
-  { name: 'Welcome', title: <>Smarter Learning. <span>Brighter Future.</span></>, copy: "M3taLearn is for secondary school, JSS1 to SS3. It shows you where you're strong, helps you fix what's weak, and gets you ready for your exams." },
+  { name: 'Welcome', title: <>Smarter Learning. <span>Brighter Future.</span></>, copy: "M3taLearn is an AI-powered study evaluation platform. It shows you where you're strong, helps you fix what's weak, and gets you to your academic goals faster." },
   { name: 'AI Tutor', title: 'A tutor that explains it your way', copy: 'Stuck on a topic? Ask in plain words and get step-by-step answers. Ask again, even as simply as "explain it like I\'m five", until it clicks.' },
   { name: 'Your progress', title: 'See exactly where you stand', copy: 'Every quiz counts. M3taLearn tracks each subject, flags weak topics and, from SS1 to SS3, shows how your WAEC practice is going, so you know what to work on next.' },
   { name: 'Study momentum', title: 'Build a streak. Keep it going.', copy: 'Each day you get a short list of topics to focus on. Finish them, keep your streak alive and watch your confidence grow.' },

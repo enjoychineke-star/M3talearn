@@ -88,7 +88,7 @@ describe('tutor: the built-in model', () => {
   it('says what it can do when asked about something else', async () => {
     const [turn] = await converse(['who won the world cup in 1998']);
     assert.equal(turn?.kind, 'info');
-    assert.match(plainText(turn?.blocks ?? []), /four topics/);
+    assert.match(plainText(turn?.blocks ?? []), /Chain Rule, Integration, Differential Equations, Matrices/);
   });
 });
 
@@ -468,7 +468,7 @@ describe('tutor: photos', () => {
     const w = await startWorld();
     try {
       const s = await signedIn(w, 'student');
-      assert.deepEqual((await s.client.get('/api/tutor')).body, { photos: false });
+      assert.deepEqual((await s.client.get('/api/tutor')).body, { photos: false, ai: false });
       const res = await ask(w, s.client, 'Solve this', undefined, undefined, PHOTO);
       assert.equal(res.status, 422);
       assert.match(res.error.message ?? '', /not switched on/);
@@ -483,7 +483,7 @@ describe('tutor: photos', () => {
     const w = await startWorld({}, { tutorModel: model });
     try {
       const s = await signedIn(w, 'student');
-      assert.deepEqual((await s.client.get('/api/tutor')).body, { photos: true });
+      assert.deepEqual((await s.client.get('/api/tutor')).body, { photos: true, ai: true });
       assert.equal((await ask(w, s.client, 'Solve this', undefined, undefined, PHOTO)).status, 200);
       assert.deepEqual(model.requests[0]?.photo, PHOTO);
       assert.equal(model.requests[0]?.maxOutputTokens, PHOTO_MIN_OUTPUT_TOKENS);

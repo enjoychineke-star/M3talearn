@@ -1,13 +1,18 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { api, messageOf } from '../lib/api';
 import { useSession, useUser } from '../lib/session';
-import type { Level } from '../lib/types';
+import { LEVEL_NAMES, type Level } from '../lib/types';
 import { useTitle } from '../lib/useTitle';
+import settingsCss from '../styles/settings.css?url';
+import tutorCss from '../styles/tutor.css?url';
+import { Appearance } from '../ui/Appearance';
 import { LevelPicker } from '../ui/LevelPicker';
+import { PageStyles } from '../ui/PageStyles';
 import { Main } from '../ui/Shell';
 import { useToast } from '../ui/Toasts';
 
-export function ClassForm() {
+function ClassForm() {
   const user = useUser();
   const { signedIn } = useSession();
   const toast = useToast();
@@ -37,10 +42,19 @@ export function Settings() {
   useTitle('Settings');
   const user = useUser();
   return (
-    <Main className="plain" labelledBy="settings-title">
-      <h1 id="settings-title" tabIndex={-1}>Settings</h1>
-      <p className="plain__sub">Signed in as {user.email}</p>
-      {user.role === 'student' && <section className="card" aria-label="Class"><ClassForm /></section>}
-    </Main>
+    <PageStyles sheets={[tutorCss, settingsCss]}>
+      <Main className="plain" labelledBy="settings-title">
+        <h1 id="settings-title" tabIndex={-1}>Settings</h1>
+        <p className="plain__sub">Signed in as {user.email}{user.emailVerified === false && <>. This address is not confirmed yet. <Link className="link" to="/verify">Confirm it now</Link></>}</p>
+        {user.role === 'student' && (
+          <section className="card" aria-labelledby="class-title">
+            <h2 id="class-title">Your class{user.level ? `: ${LEVEL_NAMES[user.level]}` : ''}</h2>
+            <p className="look__note">Change it when you move up. Your results are kept.</p>
+            <ClassForm />
+          </section>
+        )}
+        <Appearance />
+      </Main>
+    </PageStyles>
   );
 }

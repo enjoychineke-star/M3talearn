@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError, messageOf } from '../lib/api';
 import { count, when } from '../lib/format';
-import type { Card, Deck, Made, NoteList, StudyCard } from '../lib/types';
+import type { Card, Deck, Made, NoteList, StudyCard, Suggestion, Syllabus } from '../lib/types';
 import { useLoad } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
 import flashcardsCss from '../styles/flashcards.css?url';
@@ -13,22 +13,26 @@ import { MathText } from '../ui/MathText';
 import { Notice } from '../ui/Notice';
 import { PageStyles } from '../ui/PageStyles';
 import { Main } from '../ui/Shell';
+import { useTopicPicker } from '../ui/TopicPicker';
 
 const RATINGS = [['again', 'Again'], ['hard', 'Hard'], ['good', 'Good'], ['easy', 'Easy']] as const;
 type Rating = (typeof RATINGS)[number][0];
-const ORIGIN: Readonly<Record<Card['origin'], string>> = { ai: 'Made by AI', basic: 'Made from your sentences', you: 'Written by you' };
+const ORIGIN: Readonly<Record<Card['origin'], string>> = { ai: 'Made by AI', basic: 'Made from your sentences', you: 'Written by you', topic: 'From the syllabus', mistake: 'From your quiz' };
+const DIFFICULTIES = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] as const;
+type Source = 'note' | 'topic' | 'mistakes';
+const sourceOf = (deck: Deck | null): Source => (deck?.fromMistakes ? 'mistakes' : deck?.topicId ? 'topic' : 'note');
 /** Writing cards with a model can take a while. */
 const MAKE_TIMEOUT_MS = 70_000;
 const deckPath = (id: string): string => `/flashcards/decks/${encodeURIComponent(id)}`;
 const deckLink = (id: string): string => `/flashcards/${encodeURIComponent(id)}`;
 
-function Page({ children }: { children: ReactNode }) {
+export function Page({ children }: { children: ReactNode }) {
   return (
     <PageStyles sheets={[mathCss, studykitCss, flashcardsCss]}>
       <Main className="fc" labelledBy="fc-title">
         <div className="fc__head">
           <h1 id="fc-title" tabIndex={-1}>Flashcards</h1>
-          <p className="fc__sub">Make cards from your own notes. Each card shows the line of your note it came from, and cards you find hard come back sooner.</p>
+          <p className="fc__sub">Make cards from any topic, your own notes or the questions you got wrong. Cards you find hard come back sooner.</p>
         </div>
         <div className="content">{children}</div>
       </Main>
@@ -37,7 +41,14 @@ function Page({ children }: { children: ReactNode }) {
 }
 
 /** What happened when cards were made, in plain words. */
-export function describeMade(made: Made): string {
+export function describeMade(made: Made, from: Source = sourceOf(made.deck)): string {
+  if (from !== 'note') {
+    const source = from === 'topic' ? 'this topic' : 'your quiz mistakes';
+    const said = [made.created.length > 0 ? `Made ${count(made.created.length, 'card')} from ${source}.` : `There are no new cards to make from ${source} right now.`];
+    if (made.created.length > 0 && from === 'topic') said.push(made.mode === 'ai' ? 'Written by AI, so check anything that looks wrong.' : 'They come from the built-in syllabus notes.');
+    if (made.duplicates > 0) said.push(`${count(made.duplicates, 'card was', 'cards were')} already in the deck.`);
+    return said.join(' ');
+  }
   const parts = [made.created.length > 0 ? `Made ${count(made.created.length, 'card')} from your note.` : 'No new cards were made.'];
   if (made.created.length > 0) parts.push(made.mode === 'ai' ? 'Written by AI, and each one was checked against your note.' : "The questions come straight from your note's own sentences.");
   if (made.dropped > 0) parts.push(`${count(made.dropped, 'suggestion was', 'suggestions were')} left out for not matching your note.`);
@@ -48,33 +59,82 @@ export function describeMade(made: Made): string {
 
 /* ------------------------------------------------------------------ all decks */
 
-function MakeFromNote({ notes, wanted }: { notes: NoteList['notes']; wanted: string | null }) {
+/** Makes cards, then opens the deck they went into. */
+function useMake() {
   const go = useNavigate();
-  const [noteId, setNoteId] = useState(() => (notes.find((n) => n.id === wanted) ?? notes[0])?.id ?? '');
-  const [howMany, setHowMany] = useState(10);
-  const [focus, setFocus] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-
-  const make = async (event: FormEvent) => {
-    event.preventDefault();
+  const make = async (body: object, from: Source) => {
     if (busy) return;
     setBusy(true);
     setProblem('');
     try {
-      const made = await api<Made>('POST', '/flashcards/generate', { noteId, count: howMany, focus: focus.trim() }, MAKE_TIMEOUT_MS);
-      if (made.deck) return void go(deckLink(made.deck.id), { state: { banner: describeMade(made) } });
-      setProblem(describeMade(made));
+      const made = await api<Made>('POST', '/flashcards/generate', body, MAKE_TIMEOUT_MS);
+      if (made.deck) return void go(deckLink(made.deck.id), { state: { banner: describeMade(made, from) } });
+      setProblem(describeMade(made, from));
     } catch (error) {
       setProblem(messageOf(error));
     }
     setBusy(false);
   };
+  return { busy, problem, make };
+}
+
+function Suggested({ items }: { items: Suggestion[] }) {
+  const { busy, problem, make } = useMake();
+  if (items.length === 0) return null;
+  return (
+    <section className="acard" aria-labelledby="suggested-title">
+      <div className="acard__head"><div><h2 id="suggested-title">Suggested for you</h2><p className="acard__sub">Picked from your quizzes, your class and your path. One tap makes the deck.</p></div></div>
+      <ul className="suggested">
+        {items.map((s) => (
+          <li key={s.topicId ?? s.kind}>
+            <button type="button" disabled={busy} onClick={() => void make(s.kind === 'mistakes' ? { mistakes: true, count: 20 } : { topicId: s.topicId, count: 10 }, s.kind)}>
+              <strong>{s.title}</strong>{s.subject && <span>{s.subject}</span>}<span>{s.why}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="status" role="status">{busy ? 'Making your cards…' : ''}</p>
+      <p className="field__error" role="alert">{problem}</p>
+    </section>
+  );
+}
+
+function MakeFromTopic({ syllabus, ai }: { syllabus: Syllabus; ai: boolean }) {
+  const { picked, fields } = useTopicPicker(syllabus);
+  const { busy, problem, make } = useMake();
+  const [howMany, setHowMany] = useState(10);
+  const [difficulty, setDifficulty] = useState<(typeof DIFFICULTIES)[number][0]>('medium');
+  const [focus, setFocus] = useState('');
+  return (
+    <section className="acard" aria-labelledby="topic-title">
+      <div className="acard__head"><div><h2 id="topic-title">Make cards from a topic</h2><p className="acard__sub">{ai ? 'AI writes them from the syllabus. Any subject, JSS 1 to SS 3.' : 'Made from the built-in syllabus notes. Any subject, JSS 1 to SS 3.'}</p></div></div>
+      <form className="make make--topic" noValidate onSubmit={(e) => { e.preventDefault(); if (picked) void make({ topicId: picked.topic.id, count: howMany, difficulty, focus: focus.trim() }, 'topic'); }}>
+        {fields}
+        <div className="field"><label htmlFor="topic-count">How many cards</label><select id="topic-count" value={howMany} onChange={(e) => setHowMany(Number(e.target.value))}>{[5, 10, 15, 20, 30].map((n) => <option key={n}>{n}</option>)}</select></div>
+        <div className="field"><label htmlFor="topic-level">Difficulty</label><select id="topic-level" value={difficulty} onChange={(e) => setDifficulty(DIFFICULTIES.find(([d]) => d === e.target.value)?.[0] ?? 'medium')}>{DIFFICULTIES.map(([d, label]) => <option key={d} value={d}>{label}</option>)}</select></div>
+        <div className="field"><label htmlFor="topic-focus">Focus (optional)</label><input id="topic-focus" type="text" maxLength={200} autoComplete="off" placeholder="For example: only the formulas" value={focus} onChange={(e) => setFocus(e.target.value)} /></div>
+        <div className="actions"><button type="submit" className="btn btn--primary" disabled={busy || !picked}><span className="btn__label">{busy ? 'Making your cards…' : 'Make cards'}</span></button></div>
+        <p className="field__error" role="alert">{problem}</p>
+      </form>
+    </section>
+  );
+}
+
+/** Where a deck came from, for the line under its name. */
+const deckFrom = (d: Deck): string => (d.fromMistakes ? ' · from questions you got wrong' : d.topicOf ? ` · ${d.topicOf}` : d.noteTitle ? ` · from your note “${d.noteTitle}”` : '');
+
+function MakeFromNote({ notes, wanted }: { notes: NoteList['notes']; wanted: string | null }) {
+  const { busy, problem, make } = useMake();
+  const [noteId, setNoteId] = useState(() => (notes.find((n) => n.id === wanted) ?? notes[0])?.id ?? '');
+  const [howMany, setHowMany] = useState(10);
+  const [focus, setFocus] = useState('');
   return (
     <section className="acard" aria-labelledby="make-title">
       <div className="acard__head"><div><h2 id="make-title">Make cards from a note</h2><p className="acard__sub">Pick one of your notes. Only what the note says is used.</p></div></div>
       {notes.length === 0 ? <p className="empty">You have no notes yet. <Link to="/notes">Write a note</Link> first, then come back.</p> : (
-        <form className="make" noValidate onSubmit={(e) => void make(e)}>
+        <form className="make" noValidate onSubmit={(e) => { e.preventDefault(); void make({ noteId, count: howMany, focus: focus.trim() }, 'note'); }}>
           <div className="field">
             <label htmlFor="make-note">Note</label>
             <select id="make-note" value={noteId} onChange={(e) => setNoteId(e.target.value)}>{notes.map((n) => <option key={n.id} value={n.id}>{n.title}</option>)}</select>
@@ -130,13 +190,13 @@ function DeckList({ decks, limit }: { decks: Deck[]; limit: number }) {
         </form>
       </div>
       <p className="field__error" role="alert">{problem}</p>
-      {decks.length === 0 ? <p className="empty">No decks yet. Make one from a note, or add an empty one.</p> : (
+      {decks.length === 0 ? <p className="empty">No decks yet. Make one above, or add an empty one.</p> : (
         <ul className="decks">
           {decks.map((d) => (
             <li key={d.id} className="deck">
               <div className="deck__info">
                 <p className="deck__title">{d.title}</p>
-                <p className="deck__meta">{count(d.total, 'card')}{d.noteTitle ? ` · from your note “${d.noteTitle}”` : ''}</p>
+                <p className="deck__meta">{count(d.total, 'card')}{deckFrom(d)}</p>
                 <div className="deck__counts"><span className="badge">{d.due} due</span><span className="badge">{d.fresh} new</span></div>
               </div>
               <div className="actions">
@@ -158,12 +218,22 @@ export function Flashcards() {
   const [params] = useSearchParams();
   const decks = useLoad<{ decks: Deck[]; limit: number }>('/flashcards/decks');
   const notes = useLoad<NoteList>('/notes');
+  const syllabus = useLoad<Syllabus>('/curriculum').data;
+  const suggested = useLoad<{ suggestions: Suggestion[]; ai: boolean }>('/flashcards/suggestions').data;
   const error = decks.error ?? notes.error;
   return (
     <Page>
       {error ? <Notice onRetry={() => { void decks.reload(); void notes.reload(); }}>{error.message}</Notice>
         : !decks.data || !notes.data ? <p className="status" role="status">Loading your decks…</p>
-        : <div className="view"><MakeFromNote notes={notes.data.notes} wanted={params.get('note')} /><DeckList {...decks.data} /></div>}
+        : (
+          <div className="view">
+            {suggested && !params.get('note') && <Suggested items={suggested.suggestions} />}
+            <DeckList {...decks.data} />
+            {params.get('note') && <MakeFromNote notes={notes.data.notes} wanted={params.get('note')} />}
+            {syllabus && <MakeFromTopic syllabus={syllabus} ai={suggested?.ai ?? false} />}
+            {!params.get('note') && <MakeFromNote notes={notes.data.notes} wanted={null} />}
+          </div>
+        )}
     </Page>
   );
 }
@@ -227,7 +297,7 @@ function CardItem({ card, onEdit, onDelete }: { card: Card; onEdit: () => void; 
       </div>
       <p className="card__back"><MathText>{card.back}</MathText></p>
       <div className="card__tags"><span className={`badge badge--${card.origin}`}>{ORIGIN[card.origin]}</span><span className="badge">{dueText(card.dueAt)}</span></div>
-      {card.quote && <blockquote className="card__quote">{card.quote}</blockquote>}
+      {card.quote && <blockquote className={`card__quote card__quote--${card.origin}`}>{card.quote}</blockquote>}
     </>
   );
 }
@@ -266,7 +336,7 @@ export function FlashcardDeck() {
   }
   const { deck, cards } = data;
   const more = () => change('making', async () => {
-    setBanner(describeMade(await api<Made>('POST', '/flashcards/generate', { noteId: deck.noteId, count: 10, deckId }, MAKE_TIMEOUT_MS)));
+    setBanner(describeMade(await api<Made>('POST', '/flashcards/generate', { ...(deck.fromMistakes ? { mistakes: true } : deck.topicId ? { topicId: deck.topicId } : { noteId: deck.noteId }), count: 10, deckId }, MAKE_TIMEOUT_MS), sourceOf(deck)));
   });
   const rename = (event: FormEvent) => {
     event.preventDefault();
@@ -296,11 +366,12 @@ export function FlashcardDeck() {
           <div className="acard__head">
             <div>
               <h2 id="deck-heading">{deck.title}</h2>
-              <p className="acard__sub">{count(deck.total, 'card')} · {deck.due} due · {deck.fresh} new{deck.noteTitle ? ` · from your note “${deck.noteTitle}”` : ''}</p>
+              <p className="acard__sub">{count(deck.total, 'card')} · {deck.due} due · {deck.fresh} new{deckFrom(deck)}</p>
             </div>
             <div className="actions">
               {deck.due + deck.fresh > 0 && <Link className="btn btn--primary btn--sm" to={`${deckLink(deckId)}/study`}><span className="btn__label">Study</span></Link>}
-              {deck.noteId && deck.noteTitle && <button type="button" className="btn btn--secondary btn--sm" disabled={busy !== ''} onClick={() => void more()}><span className="btn__label">{busy === 'making' ? 'Making cards…' : 'Make more from note'}</span></button>}
+              {cards.length > 0 && <Link className="btn btn--secondary btn--sm" to={`${deckLink(deckId)}/browse`}><span className="btn__label">Flip through</span></Link>}
+              {((deck.noteId && deck.noteTitle) || deck.topicId || deck.fromMistakes) && <button type="button" className="btn btn--secondary btn--sm" disabled={busy !== ''} onClick={() => void more()}><span className="btn__label">{busy === 'making' ? 'Making cards…' : `Make more from ${{ note: 'note', topic: 'topic', mistakes: 'mistakes' }[sourceOf(deck)]}`}</span></button>}
               <button type="button" className="btn btn--secondary btn--sm" disabled={busy !== ''} onClick={() => setName(deck.title)}><span className="btn__label">Rename</span></button>
               <ConfirmButton small label="Delete deck" disabled={busy !== ''} onConfirm={() => void removeDeck()} />
             </div>
@@ -329,7 +400,7 @@ export function FlashcardDeck() {
           )}
         </section>
         <section className="acard" aria-labelledby="add-title">
-          <div className="acard__head"><div><h2 id="add-title">Add a card yourself</h2><p className="acard__sub">For anything your note does not cover.</p></div></div>
+          <div className="acard__head"><div><h2 id="add-title">Add a card yourself</h2><p className="acard__sub">For anything the others do not cover.</p></div></div>
           <CardForm onSave={async (front, answer) => { await api('POST', `${deckPath(deckId)}/cards`, { front, back: answer }); await reload(); }} />
         </section>
       </div>

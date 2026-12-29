@@ -1,15 +1,19 @@
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { useState } from 'react';
+import { Navigate, useNavigate, Outlet, Route, Routes, useLocation } from 'react-router';
 import { useSession, useUser } from './lib/session';
-import { localStore } from './lib/store';
+import { localStore, tabStore } from './lib/store';
 import type { Role } from './lib/types';
 import { Admin } from './pages/Admin';
 import { Analytics } from './pages/Analytics';
 import { AuthLayout } from './pages/AuthLayout';
 import { Classes } from './pages/Classes';
+import { BrowseDeck } from './pages/BrowseDeck';
 import { ChooseClass } from './pages/ChooseClass';
 import { Dashboard } from './pages/Dashboard';
 import { FlashcardDeck, Flashcards, StudyDeck } from './pages/Flashcards';
+import { Exam } from './pages/Exam';
 import { Forgot } from './pages/Forgot';
+import { Guidance } from './pages/Guidance';
 import { Login } from './pages/Login';
 import { Notes } from './pages/Notes';
 import { INTRO_SEEN, Onboarding } from './pages/Onboarding';
@@ -21,14 +25,29 @@ import { Settings } from './pages/Settings';
 import { SignUp } from './pages/SignUp';
 import { Teacher } from './pages/Teacher';
 import { Tutor } from './pages/Tutor';
+import { VerifyEmail } from './pages/VerifyEmail';
 import { Shell } from './ui/Shell';
+
+const VERIFY_LATER = 'm3ta.verify.later';
 
 /** Pages for people who are signed in. Everyone else is sent to sign in, and brought back afterwards. */
 function SignedIn() {
   const { state } = useSession();
   const here = useLocation();
+  const go = useNavigate();
+  const [later, setLater] = useState(() => tabStore.get(VERIFY_LATER) !== null);
   if (state.status !== 'in') return <Navigate to="/login" replace state={{ from: here.pathname + here.search }} />;
-  return <Shell>{state.user.role === 'student' && state.user.level === null ? <ChooseClass /> : <Outlet />}</Shell>;
+  const { user } = state;
+  if (user.emailVerified === false && (user.emailRequired || !later || here.pathname === '/verify')) {
+    const skip = () => {
+      tabStore.set(VERIFY_LATER, '1');
+      setLater(true);
+      if (here.pathname === '/verify') void go('/settings');
+    };
+    return <AuthLayout><VerifyEmail onSkip={user.emailRequired ? null : skip} /></AuthLayout>;
+  }
+  if (user.role === 'student' && user.level === null) return <AuthLayout><ChooseClass /></AuthLayout>;
+  return <Shell><Outlet /></Shell>;
 }
 
 /** Pages for some roles. Anyone else goes to their own first page; the server refuses them too. */
@@ -87,6 +106,9 @@ export function App() {
         <Route element={<Only roles={['student']} />}>
           <Route path="classes" element={<Classes />} />
           <Route path="quiz" element={<QuizPage />} />
+          <Route path="flashcards/:deckId/browse" element={<BrowseDeck />} />
+          <Route path="path" element={<Guidance />} />
+          <Route path="jamb" element={<Exam />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="tutor" element={<Tutor />} />
           <Route path="plan" element={<Planner />} />

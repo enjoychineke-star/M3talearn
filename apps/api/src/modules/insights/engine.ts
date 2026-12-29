@@ -1,4 +1,4 @@
-import { STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE, type HistoryAttempt, type QuizHistory } from '../quizzes/index.js';
+import { SHORT_LIST, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE, studyTopics, type HistoryAttempt, type QuizHistory } from '../quizzes/index.js';
 import { addDays, endOfMonth, localDay, monthBack, mondayOf } from '../../platform/calendar.js';
 import { examFor, type Level } from '../../platform/levels.js';
 import type { PlannedSession } from '../planner/index.js';
@@ -65,7 +65,7 @@ class Timeline {
       this.minutesByDay.set(day, Math.max(this.minutesByDay.get(day) ?? 0, planned));
       this.active.add(day);
     }
-    this.subjects = [...new Set(h.topics.map((t) => t.subject))].sort();
+    this.subjects = shownSubjects(h);
   }
 
   get subjectNames(): readonly string[] {
@@ -157,6 +157,19 @@ export interface FocusItem {
   done: boolean;
 }
 
+/** How many subjects a page has room for. */
+const SUBJECTS_SHOWN = 8;
+
+/** The subjects to show, A to Z. With more than fit: every one the student has tried, then the core ones, then the rest. */
+function shownSubjects(h: QuizHistory): string[] {
+  const all = [...new Set(h.topics.map((t) => t.subject))].sort();
+  if (all.length <= SUBJECTS_SHOWN) return all;
+  const tried = all.filter((s) => h.subjectScores[s] !== undefined);
+  const core = ['English Language', 'Mathematics'].filter((s) => all.includes(s));
+  const order = [...new Set([...tried, ...core, ...all])];
+  return order.slice(0, Math.max(SUBJECTS_SHOWN, tried.length)).sort();
+}
+
 /** How exam practice is going. `average` stays null until there are enough quizzes to mean something. */
 export interface Practice {
   exam: 'WAEC' | 'BECE' | null;
@@ -208,16 +221,20 @@ function plannedFocus(sessions: readonly PlannedSession[]): FocusItem[] {
  * Today's three practice topics: the weakest subjects first, and topics never tried before ones already tried.
  * The choice only looks at what happened before today, so the list does not reshuffle as the student finishes quizzes.
  */
-function pickFocus(h: QuizHistory, t: Timeline, marks: ReadonlyMap<string, FocusMark>): FocusItem[] {
+function pickFocus(h: QuizHistory, t: Timeline, marks: ReadonlyMap<string, FocusMark>, level: Level | null): FocusItem[] {
+  const long = h.topics.length > SHORT_LIST;
+  const subjects = new Set<string>();
   const lastQuiz = new Map<string, Date>();
   for (const a of t.attemptsOn(t.today)) lastQuiz.set(a.topicId, a.finishedAt);
-  return h.topics
+  return studyTopics(h, level)
     .map((topic) => {
       const score = t.subjectAt(topic.subject, addDays(t.today, -1)) ?? STARTING_SUBJECT_SCORE;
       const earlier = t.percentsBefore(topic.id, t.today);
       return { topic, score, accuracy: earlier.length > 0 ? earlier.reduce((a, b) => a + b, 0) / earlier.length : -1 };
     })
-    .sort((a, b) => a.score - b.score || a.accuracy - b.accuracy || a.topic.name.localeCompare(b.topic.name))
+    .sort((a, b) => a.score - b.score || (long ? 0 : a.accuracy - b.accuracy || a.topic.name.localeCompare(b.topic.name)))
+    // With every subject on the list, three topics from one of them would crowd out the rest.
+    .filter((x) => !long || (!subjects.has(x.topic.subject) && subjects.add(x.topic.subject)))
     .slice(0, FOCUS_COUNT)
     .map(({ topic, score }) => ({
       id: topic.id,
@@ -247,7 +264,7 @@ export function buildDashboard(h: QuizHistory, marks: ReadonlyMap<string, FocusM
     studyToday: { minutes: t.minutesOn(today), deltaMinutes: t.minutesOn(today) - t.minutesOn(addDays(today, -1)) },
     practice: practiceOf(h, level),
     confidence: { percent: t.confidenceAt(today), delta: t.confidenceAt(today) - t.confidenceAt(addDays(today, -7)), deltaLabel: 'since last week' },
-    focus: plan && plan.today.length > 0 ? plannedFocus(plan.today) : pickFocus(h, t, marks),
+    focus: plan && plan.today.length > 0 ? plannedFocus(plan.today) : pickFocus(h, t, marks, level),
     subjects: t.subjectNames.map((subject) => ({ name: subject, score: t.subjectAt(subject, today) ?? STARTING_SUBJECT_SCORE, tried: t.tried(subject) })),
     weekly: Array.from({ length: 7 }, (_, i) => {
       const date = addDays(today, i - 6);

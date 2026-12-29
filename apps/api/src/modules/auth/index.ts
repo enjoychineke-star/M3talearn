@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Config } from '../../platform/config.js';
 import type { Db } from '../../platform/db.js';
-import { forbidden, unauthorized } from '../../platform/errors.js';
+import { AppError, forbidden, unauthorized } from '../../platform/errors.js';
 import type { Guard } from '../../platform/http.js';
 import type { WorkerRegistry } from '../../platform/jobs.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
@@ -52,7 +52,13 @@ export function createAuth(deps: { config: Config; db: Db; limiter: RateLimiter;
 
   const guard: Guard = (...roles) => async (request) => {
     if (!request.principal) throw unauthorized();
+    if (service.emailRequired && !request.principal.emailVerified) throw new AppError(403, 'email_unverified', 'Confirm your e-mail address to continue.');
     if (roles.length > 0 && !roles.includes(request.principal.role)) throw forbidden();
+  };
+
+  /** For the few pages a person needs before their address is confirmed. */
+  const signedIn: Guard = () => async (request) => {
+    if (!request.principal) throw unauthorized();
   };
 
   return {
@@ -69,7 +75,7 @@ export function createAuth(deps: { config: Config; db: Db; limiter: RateLimiter;
       setStatus: (id, role, status) => setStatus(deps.db, id, role, status),
     },
     guard,
-    registerRoutes: (app) => registerAuthRoutes(app, { service, config: deps.config, guard }),
+    registerRoutes: (app) => registerAuthRoutes(app, { service, config: deps.config, guard, signedIn }),
     registerWorker(registry) {
       registry.every('auth.purge', 15 * 60_000, async () => service.purgeExpired());
     },

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Config } from '../../platform/config.js';
 import type { Db } from '../../platform/db.js';
 import { isUniqueViolation } from '../../platform/db.js';
+import { randomInt } from 'node:crypto';
 import { decrypt, encrypt, randomToken, sha256 } from '../../platform/crypto.js';
 import { AppError, conflict, forbidden, gone, rateLimited, validation } from '../../platform/errors.js';
 import type { Level } from '../../platform/levels.js';
@@ -35,6 +36,7 @@ const CHALLENGE_SECONDS = 600;
 const MAX_CODE_ATTEMPTS = 5;
 const RESET_MINUTES = 30;
 const INVITE_DAYS = 7;
+const EMAIL_CODE_MINUTES = 30;
 const TRUST_DAYS = 30;
 const BACKUP_CODE_COUNT = 8;
 
@@ -60,7 +62,8 @@ export class AuthService {
     newPasswordSchema.parse(input.password);
     const passwordHash = await hashPassword(input.password);
     try {
-      return toPublic(await repo.insertUser(this.d.db, { email, name, role: input.role, level: input.role === 'student' ? (input.level ?? null) : null, passwordHash }));
+      // Whoever makes an account for someone else vouches for the address.
+      return toPublic(await repo.insertUser(this.d.db, { email, name, role: input.role, level: input.role === 'student' ? (input.level ?? null) : null, passwordHash, verified: true }));
     } catch (error) {
       if (isUniqueViolation(error, 'users_email_key')) throw conflict('An account with that e-mail already exists.');
       throw error;
@@ -74,7 +77,7 @@ export class AuthService {
     const passwordHash = await hashPassword(randomToken());
     try {
       return await this.d.db.tx(async (tx) => {
-        const user = await repo.insertUser(tx, { email, name, role: 'teacher', level: null, passwordHash });
+        const user = await repo.insertUser(tx, { email, name, role: 'teacher', level: null, passwordHash, verified: true });
         const link = await this.passwordLink(tx, user.id, INVITE_DAYS * 24 * 60);
         await this.d.notifications.sendInvitation(tx, { email, name }, `${link}&new=1`, INVITE_DAYS);
         return toPublic(user);
@@ -93,11 +96,72 @@ export class AuthService {
     return `${this.d.config.publicUrl}/reset#token=${encodeURIComponent(token)}`;
   }
 
-  async register(input: { name: string; email: string; password: string; level: Level }, ctx: RequestContext): Promise<LoginOutcome> {
+  async register(input: { name: string; email: string; password: string; level?: Level | undefined }, ctx: RequestContext): Promise<LoginOutcome> {
     const gate = await this.d.limiter.hit(`register:ip:${ctx.ip}`, 10, 3600);
     if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
-    const user = await this.createUser({ ...input, role: 'student' });
-    return this.startSession(this.d.db, user, false, ctx);
+    const passwordHash = await hashPassword(input.password);
+    try {
+      return await this.d.db.tx(async (tx) => {
+        const user = await repo.insertUser(tx, { email: input.email, name: input.name, role: 'student', level: input.level ?? null, passwordHash, verified: false });
+        await this.sendEmailCode(tx, user);
+        return this.startSession(tx, toPublic(user), false, ctx);
+      });
+    } catch (error) {
+      if (isUniqueViolation(error, 'users_email_key')) throw conflict('An account with that e-mail already exists.');
+      throw error;
+    }
+  }
+
+  /* ------------------------------------------------------------------ e-mail address */
+
+  /** Without a mail server nobody could receive a code, so then it is asked for but not insisted on. */
+  get emailRequired(): boolean {
+    return this.d.config.smtpUrl !== undefined;
+  }
+
+  /** Keyed with the app's secret, because six digits alone are quickly guessed from a leaked hash. */
+  private emailCodeHash(userId: string, code: string): Buffer {
+    return sha256(`${this.d.config.appSecret}:email:${userId}:${code}`);
+  }
+
+  private async sendEmailCode(tx: Db, user: { id: string; email: string; name: string }): Promise<void> {
+    const code = String(randomInt(1_000_000)).padStart(6, '0');
+    await tx.query(
+      `INSERT INTO email_codes (user_id, code_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))
+       ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, sent_at = now()`,
+      [user.id, this.emailCodeHash(user.id, code), EMAIL_CODE_MINUTES],
+    );
+    await this.d.notifications.sendEmailCode(tx, { email: user.email, name: user.name }, code, EMAIL_CODE_MINUTES);
+  }
+
+  /** A new code replaces the last one. */
+  async resendEmailCode(userId: string): Promise<void> {
+    const user = await repo.userById(this.d.db, userId);
+    if (!user || user.email_verified_at) return;
+    for (const [key, limit, seconds] of [[`email:resend:${userId}`, 1, 45], [`email:resend-hour:${userId}`, 6, 3600]] as const) {
+      const gate = await this.d.limiter.hit(key, limit, seconds);
+      if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
+    }
+    await this.d.db.tx((tx) => this.sendEmailCode(tx, user));
+  }
+
+  async verifyEmail(userId: string, code: string): Promise<void> {
+    // Across all codes: asking for new ones does not buy more guesses.
+    const gate = await this.d.limiter.hit(`email:verify:${userId}`, 20, 3600);
+    if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
+    const tried = await this.d.db.first<{ code_hash: Buffer }>(
+      'UPDATE email_codes SET attempts = attempts + 1 WHERE user_id = $1 AND expires_at > now() AND attempts < $2 RETURNING code_hash',
+      [userId, MAX_CODE_ATTEMPTS],
+    );
+    if (!tried) {
+      if ((await repo.userById(this.d.db, userId))?.email_verified_at) return;
+      throw gone('That code has expired. Ask for a new one.');
+    }
+    if (!tried.code_hash.equals(this.emailCodeHash(userId, code))) throw new AppError(422, 'invalid_code', 'That code is not right. Check the latest e-mail.');
+    await this.d.db.tx(async (tx) => {
+      await tx.query('UPDATE users SET email_verified_at = now() WHERE id = $1 AND email_verified_at IS NULL', [userId]);
+      await tx.query('DELETE FROM email_codes WHERE user_id = $1', [userId]);
+    });
   }
 
   /* ------------------------------------------------------------------ sign in */
@@ -176,13 +240,13 @@ export class AuthService {
     const row = await repo.sessionByHash(this.d.db, sha256(sessionToken));
     if (!row) return null;
     if (this.d.now() - row.last_seen_at.getTime() > 5 * 60_000) await repo.touchSession(this.d.db, row.session_id);
-    return { userId: row.user_id, role: row.role, name: row.name, sessionId: row.session_id, level: row.level };
+    return { userId: row.user_id, role: row.role, name: row.name, sessionId: row.session_id, level: row.level, emailVerified: row.email_verified };
   }
 
-  async me(userId: string): Promise<PublicUser & { mfaEnabled: boolean }> {
+  async me(userId: string): Promise<PublicUser & { mfaEnabled: boolean; emailVerified: boolean; emailRequired: boolean }> {
     const user = await repo.userById(this.d.db, userId);
     if (!user) throw new AppError(401, 'unauthorized', 'Sign in to continue.');
-    return { ...toPublic(user), mfaEnabled: user.mfa_enabled };
+    return { ...toPublic(user), mfaEnabled: user.mfa_enabled, emailVerified: user.email_verified_at !== null, emailRequired: this.emailRequired };
   }
 
   /** A student moves to another class (a new school year, or the wrong one picked at sign-up). */
@@ -215,7 +279,8 @@ export class AuthService {
         [sha256(token)],
       );
       if (!row) throw gone('This link has expired or was already used. Ask for a new one.');
-      const user = await tx.first<repo.UserRow>('UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING *', [row.user_id, hash]);
+      const user = await tx.first<repo.UserRow>('UPDATE users SET password_hash = $2, email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1 RETURNING *', [row.user_id, hash]);
+      // The link arrived in their inbox, which is what verifying an address proves.
       if (!user) throw gone('This link has expired or was already used. Ask for a new one.');
       await repo.deleteSessionsOfUser(tx, user.id);
       await tx.query('DELETE FROM trusted_devices WHERE user_id = $1', [user.id]);
@@ -284,6 +349,7 @@ export class AuthService {
   async purgeExpired(): Promise<void> {
     await this.d.db.query('DELETE FROM sessions WHERE expires_at < now()');
     await this.d.db.query('DELETE FROM mfa_challenges WHERE expires_at < now()');
+    await this.d.db.query(`DELETE FROM email_codes WHERE expires_at < now() - interval '1 day'`);
     await this.d.db.query('DELETE FROM trusted_devices WHERE expires_at < now()');
     await this.d.db.query(`DELETE FROM password_resets WHERE expires_at < now() - interval '1 day'`);
   }

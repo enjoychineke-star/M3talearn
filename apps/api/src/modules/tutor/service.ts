@@ -8,9 +8,11 @@ import type { RateLimiter } from '../../platform/rate-limit.js';
 import { CircuitBreaker } from '../../platform/ai/breaker.js';
 import { TokenBudget, type Reservation } from '../../platform/ai/budget.js';
 import { estimateTokens } from '../../platform/ai/tokens.js';
-import type { QuizzesApi } from '../quizzes/index.js';
+import { LEVEL_NAMES } from '../../platform/levels.js';
+import { curriculumTopicId, type QuizzesApi } from '../quizzes/index.js';
+import type { TopicLibrary } from './library.js';
 import { photoSchema } from './photo.js';
-import { APPROACH_KINDS, LIMITS, TOPIC_IDS, ModelError, RequestRefused } from './types.js';
+import { APPROACH_KINDS, LIMITS, ModelError, RequestRefused } from './types.js';
 import type { ApproachKind, Block, HistoryEntry, ModelEvent, TopicId, TutorModel, WireEvent } from './types.js';
 
 export const messageBody = z.object({
@@ -23,7 +25,7 @@ export const messageBody = z.object({
     // Postgres text cannot hold NUL bytes.
     .refine((s) => !s.includes('\u0000'), 'That message has characters we cannot use.'),
   /** Set when the student asks about a quiz question they got wrong. The server looks the question up itself. */
-  mistake: z.object({ quizId: z.string().uuid(), position: z.number().int().min(1).max(50) }).optional(),
+  mistake: z.object({ quizId: z.string().uuid(), position: z.number().int().min(1).max(60) }).optional(),
   /** A photo of a question or of the student's working. Shown to the model once and never stored. */
   photo: photoSchema.optional(),
 });
@@ -63,12 +65,13 @@ export interface TutorServiceDeps {
   readonly now: () => Date;
   /** Only the part of the quizzes module the tutor needs. */
   readonly quizzes: Pick<QuizzesApi, 'mistake'>;
+  /** The syllabus. An AI model gets the notes nearest to the question, so that it teaches what the student's school does. */
+  readonly library?: TopicLibrary;
   readonly breaker?: CircuitBreaker;
   readonly maxConcurrent?: number;
 }
 
 const isApproach = (v: string | null): v is ApproachKind => APPROACH_KINDS.some((k) => k === v);
-const isTopic = (v: string | null): v is TopicId => TOPIC_IDS.some((t) => t === v);
 
 /** The text of an answer without markup, for the stored history. */
 export function plainText(blocks: readonly Block[]): string {
@@ -151,7 +154,7 @@ export class TutorService {
 
       const history = await this.history(userId, input.conversationId);
       const maxOutputTokens = input.photo ? Math.max(config.maxOutputTokens, PHOTO_MIN_OUTPUT_TOKENS) : config.maxOutputTokens;
-      const request = { history, message: input.message, maxOutputTokens, ...(input.photo ? { photo: input.photo } : {}), ...(mistake ? { mistake } : {}), ...(level ? { level } : {}) };
+      const request = { history, message: input.message, maxOutputTokens, ...(input.photo ? { photo: input.photo } : {}), ...(mistake ? { mistake: { ...mistake, topicId: curriculumTopicId(mistake.topicId) } } : {}), ...(level ? { level } : {}), ...this.syllabus(input.message, level) };
       if (model.metered) {
         inputEstimate = model.estimateInputTokens(request);
         try {
@@ -291,6 +294,19 @@ export class TutorService {
     return s.reservation.tokens;
   }
 
+  private syllabus(message: string, level: Level | null): { syllabus?: string } {
+    const { library, model } = this.deps;
+    const best = model.metered ? library?.search(message, level, 1)[0] : undefined;
+    if (!best || best.score < 9 || best.coverage < 0.6) return {};
+    const t = best.notes;
+    return { syllabus: `${t.name} (${t.subjectName}, ${LEVEL_NAMES[t.level]}): ${t.summary}\n${t.facts.map((f) => `- ${f.term}: ${f.meaning}`).join('\n')}` };
+  }
+
+  /** Whether a full AI model answers, rather than the built-in tutor. */
+  get ai(): boolean {
+    return this.deps.model.metered;
+  }
+
   /** Whether students can send photos: only a model that can see them makes this true. */
   get photos(): boolean {
     return this.deps.model.seesPhotos;
@@ -330,7 +346,7 @@ export class TutorService {
     for (const row of rows) {
       chars += row.body.length;
       if (chars > HISTORY_CHARS && kept.length > 0) break;
-      kept.push({ role: row.role, text: row.body, kind: isApproach(row.kind) ? row.kind : null, topic: isTopic(row.topic) ? row.topic : null });
+      kept.push({ role: row.role, text: row.body, kind: isApproach(row.kind) ? row.kind : null, topic: row.topic });
     }
     return kept.reverse();
   }

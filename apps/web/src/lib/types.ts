@@ -5,7 +5,12 @@ export const LEVELS = ['jss1', 'jss2', 'jss3', 'ss1', 'ss2', 'ss3'] as const;
 export type Level = (typeof LEVELS)[number];
 export const LEVEL_NAMES: Readonly<Record<Level, string>> = { jss1: 'JSS 1', jss2: 'JSS 2', jss3: 'JSS 3', ss1: 'SS 1', ss2: 'SS 2', ss3: 'SS 3' };
 
-export interface User { id: string; name: string; email: string; role: Role; level: Level | null }
+export interface User { id: string; name: string; email: string; role: Role; level: Level | null;
+  /** False until the code sent to a new account has been entered. */
+  emailVerified?: boolean;
+  /** True when nothing works until the address is confirmed. */
+  emailRequired?: boolean }
+export type Track = 'science' | 'arts' | 'commercial'
 
 export type SignIn = { status: 'authenticated'; user: User } | { status: 'two_factor_required'; challengeId: string; expiresInSec: number };
 
@@ -25,7 +30,10 @@ export interface Dashboard {
 }
 
 export type Difficulty = 1 | 2 | 3;
-export interface Topic { id: string; name: string; subject: string; subjectScore: number; tried: boolean }
+export interface Topic { id: string; name: string; subject: string; subjectScore: number; tried: boolean; level: Level | null; questions: number;
+  /** Questions this student has not been asked yet. */
+  fresh: number }
+export interface OpenQuiz extends QuizStart { topic: string; answered: number }
 export interface QuizOverview { confidence: { percent: number; delta: number; deltaLabel?: string }; topics: Topic[] }
 export interface Question { id: string; number: number; difficulty: Difficulty; prompt: string; options: { id: string; text: string }[] }
 export interface QuizStart { quizId: string; total: number; question: Question }
@@ -33,6 +41,7 @@ export interface QuizResult {
   correct: number;
   total: number;
   topic: string;
+  byTopic?: { id: string; name: string; correct: number; total: number }[];
   review: { prompt: string; difficulty: Difficulty; correct: boolean; yourAnswer: string; correctAnswer: string; explanation: string }[];
   evaluation: { confidence: { before: number; after: number }; subject: { name: string; before: number | null; after: number }; reasons: string[] };
 }
@@ -58,10 +67,46 @@ export interface NoteSummary { id: string; title: string; preview: string; chars
 export interface Note { id: string; title: string; body: string; updatedAt: string }
 export interface NoteList { notes: NoteSummary[]; limit: number }
 
-export interface Deck { id: string; title: string; noteId: string | null; noteTitle: string | null; total: number; due: number; fresh: number }
-export interface Card { id: string; front: string; back: string; quote: string | null; origin: 'ai' | 'basic' | 'you'; dueAt: string | null }
+export interface Deck { id: string; title: string; noteId: string | null; noteTitle: string | null; topicId?: string | null; topicOf?: string | null; fromMistakes?: boolean; total: number; due: number; fresh: number }
+export interface Card { id: string; front: string; back: string; quote: string | null; origin: 'ai' | 'basic' | 'you' | 'topic' | 'mistake'; dueAt: string | null }
 export interface StudyCard { id: string; front: string; back: string; quote: string | null; state: 'new' | 'due' }
 export interface Made { deck: Deck | null; created: Card[]; dropped: number; duplicates: number; mode: 'ai' | 'basic' }
+
+export interface Suggestion { kind: 'mistakes' | 'topic'; topicId: string | null; title: string; subject: string | null; why: string }
+
+export interface SyllabusTopic { id: string; name: string }
+export interface Syllabus { subjects: { id: string; name: string; levels: { level: Level; name: string; topics: SyllabusTopic[] }[] }[] }
+
+export type PaperKind = 'full' | 'short';
+export interface Paper { id: string; kind: PaperKind; secondsLeft: number; sections: { subject: string; from: number; count: number }[]; questions: { number: number; prompt: string; options: string[]; chosen: number | null }[] }
+export interface PastPaper { id: string; kind: PaperKind; finishedAt: string; total: number; outOf: number; subjects: string[] }
+export interface ExamOverview {
+  open: boolean;
+  papers: Record<PaperKind, { english: number; other: number; minutes: number }>;
+  subjects: string[];
+  current: { id: string; kind: PaperKind; secondsLeft: number; subjects: string[] } | null;
+  history: PastPaper[];
+}
+export interface ExamReview {
+  id: string;
+  kind: PaperKind;
+  finishedAt: string;
+  result: { total: number; outOf: number; correct: number; answered: number; questions: number; minutes: number; subjects: { subject: string; score: number; correct: number; count: number }[]; revise: { topic: string; subject: string; wrong: number; count: number }[] };
+  sections: { subject: string; from: number; count: number }[];
+  questions: { number: number; topic: string; prompt: string; options: string[]; chosen: number | null; correct: number; explanation: string }[];
+}
+
+export interface StreamFit { id: Track; name: string; about: string; careers: string[]; fit: number | null; because: string[]; subjects: string[] }
+export interface CourseFit { id: string; name: string; field: string; work: string; subjects: string[]; rule: string; missing: string[]; untested: string[]; fit: number | null; because: string[] }
+export interface Guidance {
+  stage: 'junior' | 'senior' | null;
+  interests: { id: string; text: string; answer: 0 | 1 | 2 | null }[];
+  track: Track | null;
+  chosen: string[];
+  quizzed: number;
+  streams: StreamFit[];
+  courses: CourseFit[];
+}
 
 export interface ClassInfo { id: string; name: string; subject: string; studentCount: number }
 export interface TopicHeadline { name: string; average: number; belowCount: number }

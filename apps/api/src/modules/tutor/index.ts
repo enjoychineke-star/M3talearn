@@ -9,7 +9,9 @@ import type { RateLimiter } from '../../platform/rate-limit.js';
 import { AnthropicModel } from './anthropic-model.js';
 import type { CircuitBreaker } from '../../platform/ai/breaker.js';
 import { OfflineModel } from './offline-model.js';
+import type { CurriculumApi } from '../curriculum/index.js';
 import type { QuizzesApi } from '../quizzes/index.js';
+import type { TopicLibrary } from './library.js';
 import { PHOTO_BODY_LIMIT } from './photo.js';
 import { messageBody, TutorService } from './service.js';
 import type { TutorModel, WireEvent } from './types.js';
@@ -27,9 +29,9 @@ export interface TutorModule {
   registerWorker(registry: WorkerRegistry): void;
 }
 
-export function modelFor(config: TutorConfig): TutorModel {
+export function modelFor(config: TutorConfig, library?: TopicLibrary): TutorModel {
   if (config.provider === 'anthropic' && config.apiKey) return new AnthropicModel({ apiKey: config.apiKey, baseUrl: config.baseUrl, model: config.model });
-  return new OfflineModel();
+  return new OfflineModel(library);
 }
 
 const line = (event: WireEvent): string => `${JSON.stringify(event)}\n`;
@@ -39,17 +41,28 @@ export function createTutor(deps: {
   limiter: RateLimiter;
   guard: Guard;
   config: TutorConfig;
-  quizzes: Pick<QuizzesApi, 'mistake'>;
+  quizzes: Pick<QuizzesApi, 'mistake' | 'workedExamples'>;
+  curriculum: Pick<CurriculumApi, 'search' | 'terms' | 'notes' | 'allNotes'>;
   log: Logger;
   model?: TutorModel;
   breaker?: CircuitBreaker;
   maxConcurrent?: number;
   now?: () => Date;
 }): TutorModule {
+  const { curriculum, quizzes } = deps;
+  const all = curriculum.allNotes();
+  const library: TopicLibrary = {
+    search: (text, level, limit) => curriculum.search(text, level, limit),
+    terms: (text) => curriculum.terms(text),
+    notes: (id) => curriculum.notes(id),
+    all: () => all,
+    examples: (id) => quizzes.workedExamples(id, 20),
+  };
   const service = new TutorService({
+    library,
     db: deps.db,
     limiter: deps.limiter,
-    model: deps.model ?? modelFor(deps.config),
+    model: deps.model ?? modelFor(deps.config, library),
     config: deps.config,
     quizzes: deps.quizzes,
     log: deps.log,
@@ -59,7 +72,7 @@ export function createTutor(deps: {
   });
   return {
     registerRoutes(app) {
-      app.get('/api/tutor', { preHandler: deps.guard('student') }, async () => ({ photos: service.photos }));
+      app.get('/api/tutor', { preHandler: deps.guard('student') }, async () => ({ photos: service.photos, ai: service.ai }));
 
       // Signed in first, body second: nobody else gets to send us megabytes.
       app.post('/api/tutor/messages', { onRequest: deps.guard('student'), bodyLimit: PHOTO_BODY_LIMIT }, async (request, reply) => {

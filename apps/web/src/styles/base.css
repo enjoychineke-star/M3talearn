@@ -65,9 +65,9 @@ button { cursor: pointer; }
 .vignette {
   position: fixed; inset: 0; z-index: 0; pointer-events: none;
   background:
-    radial-gradient(1200px 700px at 78% 18%, rgba(108, 140, 255, 0.12), transparent 60%),
-    radial-gradient(900px 600px at 8% 90%, rgba(79, 209, 197, 0.06), transparent 60%),
-    radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+    radial-gradient(1200px 700px at 78% 18%, rgb(var(--accent-rgb) / 0.12), transparent 60%),
+    radial-gradient(900px 600px at 8% 90%, rgb(var(--teal-rgb) / 0.06), transparent 60%),
+    radial-gradient(ellipse at center, transparent 55%, rgb(var(--shadow-rgb) / var(--edge)) 100%);
 }
 
 .noscript { padding: 24px; text-align: center; color: var(--muted); }
@@ -80,7 +80,7 @@ button { cursor: pointer; }
   display: inline-flex; align-items: center; gap: 14px;
   color: var(--text); text-decoration: none;
 }
-.brand__mark { width: 42px; height: 28px; color: var(--metal-mid); filter: drop-shadow(0 2px 10px rgba(108, 140, 255, 0.3)); }
+.brand__mark { width: 42px; height: 28px; color: var(--metal-mid); filter: drop-shadow(0 2px 10px rgb(var(--accent-rgb) / 0.3)); }
 .brand__word {
   display: grid; gap: 5px;
   font-weight: 600; font-size: 19px; line-height: 1; letter-spacing: 0.42em;
@@ -105,25 +105,25 @@ button { cursor: pointer; }
 .btn--sm { min-height: 38px; padding: 0 16px; font-size: 14px; border-radius: 12px; }
 
 .btn--primary {
-  color: #0b0f14;
-  background: linear-gradient(180deg, #eef2f9 0%, #c3cbd9 55%, #a7b0c0 100%);
-  border-color: rgba(255, 255, 255, 0.35);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 10px 28px -10px rgba(167, 176, 192, 0.55);
+  color: var(--on-btn);
+  background: linear-gradient(180deg, var(--btn-hi) 0%, var(--btn-mid) 55%, var(--btn-lo) 100%);
+  border-color: rgb(var(--sheen-rgb) / 0.35);
+  box-shadow: 0 1px 0 rgb(var(--sheen-rgb) / 0.6) inset, 0 10px 28px -10px rgb(var(--muted-rgb) / 0.55);
 }
 .btn--primary:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 16px 34px -10px rgba(108, 140, 255, 0.55);
+  box-shadow: 0 1px 0 rgb(var(--sheen-rgb) / 0.7) inset, 0 16px 34px -10px rgb(var(--accent-rgb) / 0.55);
 }
 
 .btn--secondary {
-  background: linear-gradient(180deg, #212733, #1a1f28);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
   border-color: var(--line);
   color: var(--text);
 }
-.btn--secondary:hover:not(:disabled) { border-color: var(--muted); background: #252c3a; }
+.btn--secondary:hover:not(:disabled) { border-color: var(--muted); background: var(--surface-2); }
 
 .btn--ghost { background: transparent; color: var(--muted); }
-.btn--ghost:hover:not(:disabled) { color: var(--text); background: rgba(167, 176, 192, 0.08); }
+.btn--ghost:hover:not(:disabled) { color: var(--text); background: rgb(var(--muted-rgb) / 0.08); }
 
 .btn__spinner {
   position: absolute; inset: 0; margin: auto;
@@ -141,7 +141,7 @@ button { cursor: pointer; }
 .toast {
   padding: 12px 16px; border-radius: var(--r-md); font-size: 14px;
   background: var(--surface-2); border: 1px solid var(--line); color: var(--text);
-  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 20px 40px -12px rgb(var(--shadow-rgb) / 0.7);
   animation: toast-in 0.4s var(--ease) both;
 }
 

@@ -5,7 +5,8 @@ import type { Db } from '../../platform/db.js';
 import { notFound, rateLimited } from '../../platform/errors.js';
 import type { Level } from '../../platform/levels.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
-import { STARTING_SUBJECT_SCORE, type QuizzesApi } from '../quizzes/index.js';
+import type { GuidanceApi } from '../guidance/index.js';
+import { STARTING_SUBJECT_SCORE, studyTopics, type QuizzesApi } from '../quizzes/index.js';
 import { DAY_NAMES, generatePlan, toMinutes, type Constraints, type Task } from './generator.js';
 
 export const constraintsBody = z.object({
@@ -79,6 +80,7 @@ export class PlannerService {
     private readonly limiter: RateLimiter,
     private readonly quizzes: QuizzesApi,
     private readonly now: () => Date,
+    private readonly guidance: GuidanceApi,
   ) {}
 
   /** A script cannot hammer the planner: 120 calls a minute, and 20 new plans an hour, per student. */
@@ -102,7 +104,8 @@ export class PlannerService {
   async generate(userId: string, timeZone: string, input: z.infer<typeof generateBody>, level: Level | null = null): Promise<PlanOut> {
     await this.throttle(userId, 'generate');
     const now = this.now();
-    const history = await this.quizzes.history(userId, now, level);
+    const [history, taken] = await Promise.all([this.quizzes.history(userId, now, level), this.guidance.subjectsFor(userId, level)]);
+    const topics = studyTopics({ ...history, topics: history.topics.filter((t) => !taken || taken.has(t.subject)) }, level);
     const today = localDay(now, timeZone);
     const constraints: Constraints = { days: [...new Set(input.constraints.days)].sort((a, b) => a - b), startTime: input.constraints.startTime, sessionMinutes: input.constraints.sessionMinutes };
 
@@ -121,7 +124,7 @@ export class PlannerService {
         variation: input.variation,
         now,
         timeZone,
-        topics: history.topics,
+        topics,
         subjectScores: history.subjectScores,
         defaultScore: STARTING_SUBJECT_SCORE,
         topicAnswers: history.answers,

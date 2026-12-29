@@ -2,9 +2,11 @@ import { z } from 'zod';
 import type { Level } from '../../platform/levels.js';
 import type { Photo } from './photo.js';
 
-/** The four topics the built-in tutor knows. A model-backed tutor can talk about anything. */
+/** The topics with lessons written by hand. Every other topic is taught from the curriculum notes (see library.ts). */
 export const TOPIC_IDS = ['chain-rule', 'integration', 'differential-equations', 'matrices'] as const;
-export type TopicId = (typeof TOPIC_IDS)[number];
+export type WrittenTopic = (typeof TOPIC_IDS)[number];
+/** A written topic, or a curriculum id such as `biology.ss1.cell-structure-and-function`. */
+export type TopicId = string;
 
 /** Ways of explaining one topic that have written lessons. */
 export const LESSON_KINDS = ['standard', 'angle', 'worked', 'recipe', 'eli5', 'symbols', 'idea'] as const;
@@ -82,6 +84,8 @@ export interface HistoryEntry {
 
 /** A quiz question the student got wrong, loaded by the server from their own answers (never taken from the browser). */
 export interface MistakeContext {
+  /** The curriculum topic of the question, when it is known. */
+  readonly topicId?: string;
   readonly topic: string;
   readonly prompt: string;
   readonly yourAnswer: string;
@@ -102,6 +106,8 @@ export interface ModelRequest {
   readonly photo?: Photo;
   /** The student's class, so the answer fits it. */
   readonly level?: Level;
+  /** The syllabus notes that fit the question best, so an AI answer matches what the student is taught. */
+  readonly syllabus?: string;
 }
 
 /**

@@ -1,15 +1,15 @@
 // Lesson content for the built-in (offline) tutor. Generated from the demo tutor's lesson text, with fixed example
 // numbers. It is the tutor that answers when no AI provider is configured, and the content the tests rely on.
-import type { Lesson, LessonKind, TopicId } from './types.js';
+import type { Lesson, LessonKind, WrittenTopic } from './types.js';
 
-export const TOPIC_NAMES: Readonly<Record<TopicId, string>> = {
+export const TOPIC_NAMES: Readonly<Record<WrittenTopic, string>> = {
   "chain-rule": "Chain Rule",
   "integration": "Integration",
   "differential-equations": "Differential Equations",
   "matrices": "Matrices"
 };
 
-export const LESSONS: Readonly<Record<TopicId, Readonly<Record<LessonKind, Lesson>>>> = {
+export const LESSONS: Readonly<Record<WrittenTopic, Readonly<Record<LessonKind, Lesson>>>> = {
   "chain-rule": {
     "standard": {
       "kind": "standard",

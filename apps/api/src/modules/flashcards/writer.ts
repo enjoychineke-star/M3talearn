@@ -9,6 +9,8 @@ export interface CardRequest {
   readonly count: number;
   /** What the student wants the cards to concentrate on. May be empty. */
   readonly focus: string;
+  /** easy: short recall. hard: applying and comparing. */
+  readonly difficulty?: 'easy' | 'medium' | 'hard';
   readonly maxOutputTokens: number;
 }
 
@@ -192,7 +194,8 @@ const defang = (text: string): string => text.replace(/</g, '＜').replace(/>/g,
 
 const describe = (r: CardRequest): string => {
   const focus = r.focus.trim() === '' ? '' : `\nFocus on: ${defang(r.focus.trim())}`;
-  return `Make ${String(r.count)} flashcards from the note below.${focus}\n\n<note title="${defang(r.title).replace(/"/g, "'")}">\n${defang(r.body)}\n</note>`;
+  const level = r.difficulty === 'easy' ? '\nMake them easy: one short fact each.' : r.difficulty === 'hard' ? '\nMake them hard: ask why and how, compare ideas, and apply them.' : '';
+  return `Make ${String(r.count)} flashcards from the note below.${focus}${level}\n\n<note title="${defang(r.title).replace(/"/g, "'")}">\n${defang(r.body)}\n</note>`;
 };
 
 /** Writes cards with the Claude API. Its output is untrusted: the service checks every quote against the note. */

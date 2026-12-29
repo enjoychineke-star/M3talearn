@@ -1,18 +1,17 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { buildLogoScene, initBackground, initParallax } from '../lib/scene';
+import { runBackdrop } from '../lib/backdrop';
+import { useLook } from '../lib/look';
+import { buildLogoScene, initParallax } from '../lib/scene';
 
-/** The slowly turning field of points behind every page. */
+/** The moving picture behind every page, in the colours the person chose. */
 export function Background() {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const { scene, accent, mode } = useLook();
+  useEffect(() => initParallax(), []);
   useEffect(() => {
-    if (!canvas.current) return;
-    const { stop } = initBackground(canvas.current);
-    const settle = initParallax();
-    return () => {
-      stop();
-      settle();
-    };
-  }, []);
+    if (!canvas.current || scene === 'off') return;
+    return runBackdrop(canvas.current, scene);
+  }, [scene, accent, mode]);
   return (
     <>
       <canvas id="bg-canvas" ref={canvas} aria-hidden="true" />

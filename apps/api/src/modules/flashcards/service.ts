@@ -2,14 +2,19 @@ import { z } from 'zod';
 import { CircuitBreaker } from '../../platform/ai/breaker.js';
 import { TokenBudget } from '../../platform/ai/budget.js';
 import { runGuarded } from '../../platform/ai/guarded.js';
+import { LEVEL_NAMES, type Level } from '../../platform/levels.js';
 import type { FlashcardsConfig, TutorConfig } from '../../platform/config.js';
 import type { Db } from '../../platform/db.js';
 import { conflict, notFound, rateLimited, validation } from '../../platform/errors.js';
 import type { Logger } from '../../platform/logger.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
+import type { CurriculumApi, TopicNotes } from '../curriculum/index.js';
+import type { GuidanceApi } from '../guidance/index.js';
 import type { NotesApi } from '../notes/index.js';
+import { curriculumTopicId, studyTopics, type QuizzesApi } from '../quizzes/index.js';
 import { MAX_BACK, MAX_FRONT, normalize, verify } from './grounding.js';
 import { RATINGS, schedule, type Rating } from './srs.js';
+import { DIFFICULTIES, mistakeCard, notesText, topicCards, type PlainCard } from './syllabus.js';
 import type { CardWriter } from './writer.js';
 
 export const MAX_DECKS = 50;
@@ -18,6 +23,12 @@ export const MAX_CARDS_PER_DECK = 500;
 export const MIN_NOTE_CHARS = 80;
 export const NEW_PER_SESSION = 10;
 const GENERATIONS_PER_HOUR = 10;
+/** Built-in cards cost nothing, so a student can make more decks from topics. */
+const TOPIC_DECKS_PER_HOUR = 60;
+const SUGGESTIONS = 6;
+/** How far back in a student's mistakes to look for cards. */
+const MISTAKES = 60;
+const WEAK = 0.7;
 const WRITES_PER_HOUR = 600;
 const REVIEWS_PER_MINUTE = 240;
 const BREAKER_THRESHOLD = 5;
@@ -41,16 +52,20 @@ export const cardBody = z
   .strict();
 export const generateBody = z
   .object({
-    noteId: uuid,
-    count: z.number().int().min(3).max(20).default(10),
+    noteId: uuid.optional(),
+    topicId: z.string().min(1).max(100).optional(),
+    mistakes: z.literal(true).optional(),
+    difficulty: z.enum(DIFFICULTIES).default('medium'),
+    count: z.number().int().min(3).max(30).default(10),
     focus: plain(200).default(''),
     deckId: uuid.optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => [v.noteId, v.topicId, v.mistakes].filter((s) => s !== undefined).length === 1, 'Choose a note, a topic or your mistakes to make cards from.');
 export const reviewBody = z.object({ rating: z.enum(RATINGS) }).strict();
 export const studyQuery = z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) });
 
-export type Origin = 'ai' | 'basic' | 'you';
+export type Origin = 'ai' | 'basic' | 'you' | 'topic' | 'mistake';
 
 export interface DeckView {
   readonly id: string;
@@ -58,6 +73,11 @@ export interface DeckView {
   /** The note this deck was made from, or null for a deck made by hand or whose note was deleted. */
   readonly noteId: string | null;
   readonly noteTitle: string | null;
+  /** The syllabus topic this deck was made from, or null. */
+  readonly topicId: string | null;
+  /** Its subject and class, such as "Biology, SS 1". */
+  readonly topicOf: string | null;
+  readonly fromMistakes: boolean;
   readonly total: number;
   /** Cards to review now. */
   readonly due: number;
@@ -98,10 +118,21 @@ export interface GenerateResult {
   readonly mode: 'ai' | 'basic';
 }
 
+/** A deck worth making next, with the reason in words. */
+export interface Suggestion {
+  readonly kind: 'mistakes' | 'topic';
+  readonly topicId: string | null;
+  readonly title: string;
+  readonly subject: string | null;
+  readonly why: string;
+}
+
 interface DeckRow {
   id: string;
   title: string;
   note_id: string | null;
+  topic_id: string | null;
+  from_mistakes: boolean;
   updated_at: Date;
   total: number;
   due: number;
@@ -132,6 +163,9 @@ export interface FlashcardsDeps {
   readonly limiter: RateLimiter;
   readonly writer: CardWriter;
   readonly notes: NotesApi;
+  readonly quizzes: Pick<QuizzesApi, 'history' | 'recentMistakes' | 'workedExamples'>;
+  readonly curriculum: Pick<CurriculumApi, 'notes'>;
+  readonly guidance: GuidanceApi;
   readonly config: FlashcardsConfig;
   /** The AI provider's deadline, shared with the tutor. */
   readonly provider: Pick<TutorConfig, 'totalTimeoutMs'>;
@@ -140,9 +174,22 @@ export interface FlashcardsDeps {
   readonly breaker?: CircuitBreaker;
 }
 
+/** Cards ready to store, and where they came from. */
+interface Batch {
+  readonly title: string;
+  readonly noteId?: string;
+  readonly topicId?: string;
+  readonly fromMistakes?: boolean;
+  readonly cards: ReadonlyArray<PlainCard & { quote: string | null }>;
+  readonly origin: Origin;
+  readonly dropped: number;
+  readonly mode: 'ai' | 'basic';
+}
+
 /**
  * Flashcards made from the student's own notes, the way a notebook assistant answers only from its sources: every
- * generated card must quote the note, and a card whose quote is not really in the note is discarded. Cards are studied
+ * generated card must quote the note, and a card whose quote is not really in the note is discarded. Cards can also
+ * come from any syllabus topic and from questions the student got wrong. Cards are studied
  * with spaced repetition. A student can also write cards by hand.
  */
 export class FlashcardsService {
@@ -236,49 +283,134 @@ export class FlashcardsService {
     if (rows.length === 0) throw notFound('No such card.');
   }
 
-  // -- making cards from a note ----------------------------------------------------------------------------------------
+  // -- making cards ----------------------------------------------------------------------------------------
 
   async generate(userId: string, input: z.infer<typeof generateBody>, clientSignal: AbortSignal): Promise<GenerateResult> {
-    const { db, limiter, writer, config } = this.deps;
     // Everything that can be refused is refused before any money is spent.
-    const note = await this.deps.notes.get(userId, input.noteId);
-    if (note.body.length < MIN_NOTE_CHARS) throw validation(`This note is too short to make cards from. Write at least ${String(MIN_NOTE_CHARS)} characters.`);
-    if (input.deckId) {
-      await this.ownDeck(userId, input.deckId);
-      const count = (await db.first<{ n: number }>('SELECT count(*)::int AS n FROM flashcards WHERE deck_id = $1', [input.deckId]))?.n ?? 0;
-      if (count >= MAX_CARDS_PER_DECK) throw conflict(`This deck is full (${String(MAX_CARDS_PER_DECK)} cards). Start another deck.`);
+    let deckId = input.deckId;
+    // Mistakes always go to the same deck.
+    if (input.mistakes) deckId = (await this.deps.db.first<{ id: string }>('SELECT id FROM flashcard_decks WHERE user_id = $1 AND from_mistakes', [userId]))?.id;
+    let known: ReadonlySet<string> = new Set();
+    if (deckId) {
+      await this.ownDeck(userId, deckId);
+      known = new Set((await this.deps.db.query<{ front_key: string }>('SELECT front_key FROM flashcards WHERE deck_id = $1', [deckId])).map((r) => r.front_key));
+      if (known.size >= MAX_CARDS_PER_DECK) throw conflict(`This deck is full (${String(MAX_CARDS_PER_DECK)} cards). Start another deck.`);
     } else {
-      await this.assertRoomForDeck(db, userId);
+      await this.assertRoomForDeck(this.deps.db, userId);
     }
-    const gate = await limiter.hit(`flashcards:generate:${userId}`, GENERATIONS_PER_HOUR, 3600);
-    if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
+    const batch = input.noteId ? await this.fromNote(userId, input.noteId, input, clientSignal)
+      : input.topicId ? await this.fromTopic(userId, input.topicId, input, known, clientSignal)
+      : await this.fromMistakes(userId, input.count, known);
+    return this.store(userId, deckId, batch);
+  }
 
-    const request = { title: note.title, body: note.body, count: input.count, focus: input.focus, maxOutputTokens: config.maxOutputTokens };
+  private async fromNote(userId: string, noteId: string, input: z.infer<typeof generateBody>, clientSignal: AbortSignal): Promise<Batch> {
+    const note = await this.deps.notes.get(userId, noteId);
+    if (note.body.length < MIN_NOTE_CHARS) throw validation(`This note is too short to make cards from. Write at least ${String(MIN_NOTE_CHARS)} characters.`);
+    await this.throttle(userId, 'generate', GENERATIONS_PER_HOUR);
+    const { cards, dropped } = await this.write(userId, note.title, note.body, input, clientSignal);
+    const { mode } = this.deps.writer;
+    return { title: note.title, noteId: note.id, cards, origin: mode, dropped, mode };
+  }
+
+  /** Cards on a syllabus topic: written by the model from the syllabus notes when there is one, or built from them directly. */
+  private async fromTopic(userId: string, topicId: string, input: z.infer<typeof generateBody>, known: ReadonlySet<string>, clientSignal: AbortSignal): Promise<Batch> {
+    const topic = this.deps.curriculum.notes(topicId);
+    if (!topic) throw notFound('That topic does not exist.');
+    await this.throttle(userId, 'topic', TOPIC_DECKS_PER_HOUR);
+    const from = { title: `${topic.name} (${LEVEL_NAMES[topic.level]})`.slice(0, 120), topicId: topic.id };
+    if (this.deps.writer.mode === 'ai' && (await this.deps.limiter.hit(`flashcards:generate:${userId}`, GENERATIONS_PER_HOUR, 3600)).allowed) {
+      try {
+        const { cards, dropped } = await this.write(userId, topic.name, notesText(topic), input, clientSignal);
+        // The notes are ours, not the student's, so there is no line of theirs to show.
+        if (cards.length > 0) return { ...from, cards: cards.map((c) => ({ ...c, quote: null })), origin: 'ai', dropped, mode: 'ai' };
+      } catch (error) {
+        if (clientSignal.aborted) throw error;
+        this.deps.log.warn('flashcard writer unavailable, using the syllabus notes');
+      }
+    }
+    return { ...from, cards: await this.builtIn(topic, input, known), origin: 'topic', dropped: 0, mode: 'basic' };
+  }
+
+  private async builtIn(topic: TopicNotes, input: z.infer<typeof generateBody>, known: ReadonlySet<string>): Promise<Batch['cards']> {
+    const problems = await this.deps.quizzes.workedExamples(topic.id, 40);
+    return topicCards(topic, problems, input.difficulty, input.focus)
+      .filter((c) => !known.has(frontKey(c.front)))
+      .slice(0, input.count)
+      .map((c) => ({ ...c, quote: null }));
+  }
+
+  private async fromMistakes(userId: string, count: number, known: ReadonlySet<string>): Promise<Batch> {
+    await this.throttle(userId, 'topic', TOPIC_DECKS_PER_HOUR);
+    const cards = (await this.mistakeCards(userId, known)).slice(0, count).map((c) => ({ ...c, quote: null }));
+    return { title: 'Questions I got wrong', fromMistakes: true, cards, origin: 'mistake', dropped: 0, mode: 'basic' };
+  }
+
+  private async mistakeCards(userId: string, known: ReadonlySet<string>): Promise<PlainCard[]> {
+    return (await this.deps.quizzes.recentMistakes(userId, MISTAKES)).flatMap((m) => mistakeCard(m) ?? []).filter((c) => !known.has(frontKey(c.front)));
+  }
+
+  /** Decks worth making next: the student's own mistakes, then the topics they are weakest at, then new ones of their class. */
+  async suggestions(userId: string, level: Level | null): Promise<{ suggestions: Suggestion[]; ai: boolean }> {
+    const [history, taking, decks, known] = await Promise.all([
+      this.deps.quizzes.history(userId, this.deps.now(), level),
+      this.deps.guidance.subjectsFor(userId, level),
+      this.deps.db.query<{ topic_id: string }>('SELECT topic_id FROM flashcard_decks WHERE user_id = $1 AND topic_id IS NOT NULL', [userId]),
+      this.deps.db.query<{ front_key: string }>('SELECT c.front_key FROM flashcards c JOIN flashcard_decks d ON d.id = c.deck_id WHERE d.user_id = $1 AND d.from_mistakes', [userId]),
+    ]);
+    const wrong = await this.mistakeCards(userId, new Set(known.map((r) => r.front_key)));
+    const have = new Set(decks.map((d) => d.topic_id));
+    const topics = studyTopics({ topics: taking ? history.topics.filter((t) => taking.has(t.subject)) : history.topics, answers: history.answers }, level).flatMap((t): Array<Suggestion & { weak: number }> => {
+      const topicId = curriculumTopicId(t.id);
+      const notes = this.deps.curriculum.notes(topicId);
+      if (!notes || have.has(topicId)) return [];
+      const a = history.answers[t.id];
+      const share = a && a.total > 0 ? a.correct / a.total : null;
+      const why = a && share !== null ? (share < WEAK ? `You got ${String(a.correct)} of ${String(a.total)} right here, so it needs work.` : `You got ${String(a.correct)} of ${String(a.total)} right. Keep it fresh.`) : `You have not tried this ${LEVEL_NAMES[notes.level]} topic yet.`;
+      return [{ kind: 'topic', topicId, title: notes.name, subject: notes.subjectName, why, weak: share !== null && share < WEAK ? share : 1 }];
+    });
+    const best = [...topics].sort((a, b) => a.weak - b.weak).map(({ weak: _weak, ...s }) => s);
+    const mistakes: Suggestion[] = wrong.length > 0 ? [{ kind: 'mistakes', topicId: null, title: 'Questions I got wrong', subject: null, why: `${String(wrong.length)} ${wrong.length === 1 ? 'question' : 'questions'} from your quizzes to turn into cards.` }] : [];
+    return { suggestions: [...mistakes, ...best].slice(0, SUGGESTIONS), ai: this.deps.writer.mode === 'ai' };
+  }
+
+  /** Asks the writer for cards on a text, and keeps only those whose quote is really in it. */
+  private async write(userId: string, title: string, body: string, input: z.infer<typeof generateBody>, clientSignal: AbortSignal): Promise<{ cards: Array<{ front: string; back: string; quote: string }>; dropped: number }> {
+    const { writer, config } = this.deps;
+    const request = { title, body, count: input.count, focus: input.focus, difficulty: input.difficulty, maxOutputTokens: config.maxOutputTokens };
     const result = await runGuarded(
       { budget: this.budget, breaker: this.breaker, log: this.deps.log, now: this.deps.now, timeoutMs: this.deps.provider.totalTimeoutMs },
       { userId, feature: 'flashcard writing', metered: writer.metered, reserveTokens: writer.estimateInputTokens(request) + config.maxOutputTokens, clientSignal, run: (signal) => writer.write(request, signal) },
     );
-
-    // Trust nothing the writer said: keep a card only if its quote is really in the note.
-    const normalizedNote = normalize(note.body);
-    const verified: Array<{ front: string; back: string; quote: string }> = [];
+    // Trust nothing the writer said: keep a card only if its quote is really in the text.
+    const source = normalize(body);
+    const cards: Array<{ front: string; back: string; quote: string }> = [];
     let dropped = 0;
     for (const raw of result.cards.slice(0, input.count)) {
-      const verdict = verify(raw, normalizedNote);
-      if (verdict.ok) verified.push(verdict.card);
+      const verdict = verify(raw, source);
+      if (verdict.ok) cards.push(verdict.card);
       else dropped += 1;
     }
-    if (verified.length === 0) return { deck: null, created: [], dropped, duplicates: 0, mode: writer.mode };
+    return { cards, dropped };
+  }
 
+  /** Adds the cards to a deck, or to a new one. No deck is made for no cards. */
+  private async store(userId: string, target: string | undefined, batch: Batch): Promise<GenerateResult> {
+    const { db } = this.deps;
+    if (batch.cards.length === 0) return { deck: null, created: [], dropped: batch.dropped, duplicates: 0, mode: batch.mode };
     const at = this.deps.now();
     const stored = await db.tx(async (tx) => {
       await this.lockUser(tx, userId);
-      let deckId = input.deckId;
+      let deckId = target;
       if (deckId) {
         if (!(await tx.first('SELECT 1 FROM flashcard_decks WHERE id = $1 AND user_id = $2 FOR UPDATE', [deckId, userId]))) throw notFound('No such deck.');
       } else {
         await this.assertRoomForDeck(tx, userId);
-        const made = await tx.first<{ id: string }>('INSERT INTO flashcard_decks (user_id, title, note_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $4) RETURNING id', [userId, note.title, note.id, at]);
+        const made = await tx.first<{ id: string }>(
+          `INSERT INTO flashcard_decks (user_id, title, note_id, topic_id, from_mistakes, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6)
+           ON CONFLICT (user_id) WHERE from_mistakes DO UPDATE SET updated_at = EXCLUDED.updated_at RETURNING id`,
+          [userId, batch.title, batch.noteId ?? null, batch.topicId ?? null, batch.fromMistakes ?? false, at],
+        );
         if (!made) throw new Error('deck insert failed');
         deckId = made.id;
       }
@@ -287,7 +419,7 @@ export class FlashcardsService {
       const created: CardRow[] = [];
       let duplicates = 0;
       let overflow = 0;
-      for (const card of verified) {
+      for (const card of batch.cards) {
         if (room <= 0) {
           overflow += 1;
           continue;
@@ -295,7 +427,7 @@ export class FlashcardsService {
         const row = await tx.first<CardRow>(
           `INSERT INTO flashcards (deck_id, user_id, front, back, quote, origin, front_key, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            ON CONFLICT (deck_id, front_key) DO NOTHING RETURNING ${CARD_COLUMNS}`,
-          [deckId, userId, card.front, card.back, card.quote, writer.mode, frontKey(card.front), at],
+          [deckId, userId, card.front, card.back, card.quote, batch.origin, frontKey(card.front), at],
         );
         if (row) {
           created.push(row);
@@ -306,7 +438,7 @@ export class FlashcardsService {
       return { deckId, created, duplicates, overflow };
     });
     const deck = (await this.deckViews(userId, await this.deckRows(db, userId, stored.deckId)))[0] as DeckView;
-    return { deck, created: stored.created.map(cardView), dropped: dropped + stored.overflow, duplicates: stored.duplicates, mode: writer.mode };
+    return { deck, created: stored.created.map(cardView), dropped: batch.dropped + stored.overflow, duplicates: stored.duplicates, mode: batch.mode };
   }
 
   // -- studying --------------------------------------------------------------------------------------------------------
@@ -358,7 +490,7 @@ export class FlashcardsService {
 
   private async deckRows(db: Db, userId: string, id: string | null): Promise<DeckRow[]> {
     return db.query<DeckRow>(
-      `SELECT d.id, d.title, d.note_id, d.updated_at,
+      `SELECT d.id, d.title, d.note_id, d.topic_id, d.from_mistakes, d.updated_at,
               count(c.id)::int AS total,
               (count(*) FILTER (WHERE c.due_at <= $3))::int AS due,
               (count(*) FILTER (WHERE c.due_at IS NULL AND c.id IS NOT NULL))::int AS fresh
@@ -373,7 +505,8 @@ export class FlashcardsService {
     const titles = await this.deps.notes.titles(userId, rows.flatMap((r) => (r.note_id ? [r.note_id] : [])));
     return rows.map((r) => {
       const noteTitle = r.note_id ? (titles.get(r.note_id) ?? null) : null;
-      return { id: r.id, title: r.title, noteId: noteTitle === null ? null : r.note_id, noteTitle, total: r.total, due: r.due, fresh: r.fresh, updatedAt: r.updated_at.toISOString() };
+      const topic = r.topic_id ? this.deps.curriculum.notes(r.topic_id) : null;
+      return { id: r.id, title: r.title, noteId: noteTitle === null ? null : r.note_id, noteTitle, topicId: topic?.id ?? null, topicOf: topic ? `${topic.subjectName}, ${LEVEL_NAMES[topic.level]}` : null, fromMistakes: r.from_mistakes, total: r.total, due: r.due, fresh: r.fresh, updatedAt: r.updated_at.toISOString() };
     });
   }
 
@@ -392,6 +525,11 @@ export class FlashcardsService {
   /** Serialises a student's writes so two quick requests cannot both slip past a limit. */
   private async lockUser(tx: Db, userId: string): Promise<void> {
     await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`flashcards:${userId}`]);
+  }
+
+  private async throttle(userId: string, what: string, perHour: number): Promise<void> {
+    const gate = await this.deps.limiter.hit(`flashcards:${what}:${userId}`, perHour, 3600);
+    if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
   }
 
   private async throttleWrites(userId: string): Promise<void> {

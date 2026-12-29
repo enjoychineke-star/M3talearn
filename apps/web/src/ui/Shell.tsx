@@ -4,7 +4,7 @@ import { api, messageOf } from '../lib/api';
 import { initials } from '../lib/format';
 import { useSession, useUser } from '../lib/session';
 import { localStore } from '../lib/store';
-import { LEVEL_NAMES, type Announcement, type Role } from '../lib/types';
+import { LEVEL_NAMES, type Announcement, type Level, type Role } from '../lib/types';
 import shellCss from '../styles/shell.css?url';
 import { Brand } from './Brand';
 import { Icon } from './Icon';
@@ -12,7 +12,9 @@ import type { IconName } from './icon-names';
 import { PageStyles } from './PageStyles';
 import { useToast } from './Toasts';
 
-interface NavItem { to: string; label: string; icon: IconName }
+interface NavItem { to: string; label: string; icon: IconName;
+  /** Only for this class. */
+  only?: Level }
 const SETTINGS: NavItem = { to: '/settings', label: 'Settings', icon: 'i-settings' };
 /** Only sections that work are listed. The rest join as they are rebuilt. */
 const NAV: Readonly<Record<Role, readonly NavItem[]>> = {
@@ -20,10 +22,12 @@ const NAV: Readonly<Record<Role, readonly NavItem[]>> = {
     { to: '/dashboard', label: 'Dashboard', icon: 'i-dashboard' },
     { to: '/plan', label: 'Study plan', icon: 'i-calendar' },
     { to: '/quiz', label: 'Quizzes', icon: 'i-quiz' },
+    { to: '/jamb', label: 'JAMB practice', icon: 'i-target', only: 'ss3' },
     { to: '/analytics', label: 'Analytics', icon: 'i-analytics' },
     { to: '/tutor', label: 'AI Tutor', icon: 'i-tutor' },
     { to: '/notes', label: 'Notes', icon: 'i-notes' },
     { to: '/flashcards', label: 'Flashcards', icon: 'i-cards' },
+    { to: '/path', label: 'My path', icon: 'i-cap' },
     { to: '/classes', label: 'My classes', icon: 'i-class' },
     SETTINGS,
   ],
@@ -156,7 +160,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <button type="button" className="icon-btn side__close" aria-label="Close menu" onClick={() => setOpen(false)}><Icon name="i-close" /></button>
           </div>
           <nav className="nav" aria-label="Sections">
-            {NAV[user.role].map((item) => (
+            {NAV[user.role].filter((item) => !item.only || item.only === user.level).map((item) => (
               <NavLink key={item.to} className="nav__item" to={item.to}><Icon name={item.icon} /><span>{item.label}</span></NavLink>
             ))}
           </nav>

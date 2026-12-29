@@ -14,6 +14,7 @@ export type ErrorCode =
   | 'gone'
   | 'invalid_credentials'
   | 'invalid_code'
+  | 'email_unverified'
   | 'internal';
 
 export class AppError extends Error {

@@ -1,22 +1,45 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { LEVELS, SUBJECTS, slugify, topicSeeds } from '../src/modules/curriculum/data.js';
+import { LEVELS, SUBJECTS, TOPIC_NOTES, slugify, topicSeeds } from '../src/modules/curriculum/data.js';
 import { CurriculumService } from '../src/modules/curriculum/service.js';
 import { Client, signedIn, startWorld, type TestWorld } from './helpers.js';
 
-const EXPECTED = ['mathematics', 'english', 'physics', 'chemistry', 'biology', 'crs', 'literature', 'government'];
+const ALL_CLASSES = ['mathematics', 'english', 'physics', 'chemistry', 'biology', 'crs', 'literature', 'government'];
+const EXPECTED = [...ALL_CLASSES, 'irs', 'civic', 'economics', 'commerce', 'accounting', 'geography', 'history', 'agriculture', 'computer', 'furthermaths', 'socialstudies', 'businessstudies', 'basictechnology', 'homeeconomics', 'phe'];
 
 describe('curriculum: the catalogue', () => {
   const seeds = topicSeeds();
 
-  it('covers the eight subjects at all six levels', () => {
+  it('covers every subject, each at the classes that take it', () => {
     assert.deepEqual(SUBJECTS.map((s) => s.id), EXPECTED);
     for (const subject of EXPECTED) {
-      for (const level of LEVELS) {
-        const count = seeds.filter((t) => t.subject === subject && t.level === level).length;
-        assert.ok(count >= 5, `${subject} ${level} has only ${count} topics`);
-      }
+      const counts = LEVELS.map((level) => seeds.filter((t) => t.subject === subject && t.level === level).length);
+      if (ALL_CLASSES.includes(subject)) assert.ok(counts.every((n) => n >= 5), `${subject}: ${counts.join()}`);
+      assert.ok(counts.filter((n) => n > 0).length >= 3 && counts.every((n) => n === 0 || n >= 3), `${subject}: ${counts.join()}`);
     }
+  });
+
+  it('has notes for every topic that are fit to teach and to be made into questions', () => {
+    assert.equal(TOPIC_NOTES.size, seeds.length);
+    for (const t of TOPIC_NOTES.values()) {
+      assert.ok(t.summary.length >= 20, t.id);
+      assert.ok(t.facts.length >= 4, `${t.id} has only ${t.facts.length} facts`);
+      for (const part of ['term', 'meaning'] as const) {
+        const texts = t.facts.map((f) => f[part].toLowerCase());
+        assert.equal(new Set(texts).size, texts.length, `${t.id} repeats a ${part}`);
+      }
+      for (const text of [t.summary, ...t.facts.flatMap((f) => [f.term, f.meaning])]) assert.equal(text.split('$').length % 2, 1, `${t.id}: unfinished maths in "${text}"`);
+    }
+  });
+
+  it('knows the streams, and which subjects JAMB sets', () => {
+    const tracks = (id: string) => SUBJECTS.find((s) => s.id === id)?.tracks;
+    assert.deepEqual(tracks('mathematics'), ['science', 'arts', 'commercial'], 'everyone takes it');
+    assert.deepEqual(tracks('physics'), ['science']);
+    assert.ok(tracks('literature')?.includes('arts'));
+    assert.ok(tracks('accounting')?.includes('commercial'));
+    assert.ok(SUBJECTS.filter((s) => s.jamb).length >= 12);
+    assert.equal(SUBJECTS.find((s) => s.id === 'socialstudies')?.jamb, false);
   });
 
   it('has unique ids, readable names and positions that count up from 1', () => {
@@ -78,6 +101,27 @@ describe('curriculum: the database and the endpoint', () => {
     await new CurriculumService(w.db).sync(); // back to the real catalogue
     assert.equal((await w.db.first<{ active: boolean }>(`SELECT active FROM curriculum_topics WHERE id = 'mathematics.jss1.fractions'`))?.active, true);
     assert.equal((await w.db.first<{ active: boolean }>(`SELECT active FROM curriculum_topics WHERE name = 'A brand new topic'`))?.active, false);
+  });
+
+  it('gives the notes of one topic', async () => {
+    const s = await signedIn(w, 'student');
+    const any = [...TOPIC_NOTES.keys()][0] ?? '';
+    const known = await s.client.get(`/api/curriculum/topics/${any}`);
+    assert.equal(known.status, 200);
+    assert.ok((known.body['facts'] as unknown[]).length >= 4);
+    assert.equal((await s.client.get('/api/curriculum/topics/nothing.jss1.here')).status, 404);
+  });
+
+  it('finds the topic a question is about', () => {
+    const service = new CurriculumService(w.db);
+    const top = (text: string) => service.search(text, null, 1)[0]?.notes.id ?? '';
+    assert.match(top('explain photosynthesis to me'), /^biology\./);
+    assert.match(top('what is ohms law'), /^physics\./);
+    assert.match(top('how do I solve quadratic equations'), /^mathematics\./);
+    assert.match(top('double entry bookkeeping'), /^(accounting|businessstudies)\./);
+    assert.match(top('what caused the Nigerian civil war'), /^(history|government)\./);
+    assert.match(top('photosyntesis'), /^biology\./, 'spelled wrongly');
+    assert.equal(service.search('zzzz qqqq', null, 1).length, 0);
   });
 
   it('is for signed-in people only', async () => {

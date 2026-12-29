@@ -7,6 +7,7 @@ import { useUser } from '../lib/session';
 import { canListen, canSpeak, listen, sayBlocks, speak } from '../lib/speech';
 import { localStore, tabStore } from '../lib/store';
 import { askTutor, MAX_MESSAGE, newConversation, newId, parseMistake, parseStored, topicQuestion, toStored, type ApproachKind, type Block, type ChatMessage, type MistakeRef, type TutorMessage, type UserMessage } from '../lib/tutor';
+import { LEVEL_NAMES, type Syllabus } from '../lib/types';
 import { useLoad } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
 import mathCss from '../styles/math.css?url';
@@ -18,12 +19,13 @@ import { PageStyles } from '../ui/PageStyles';
 import { LogoScene } from '../ui/Scene';
 import { Main } from '../ui/Shell';
 import { useToast } from '../ui/Toasts';
+import { allTopics, useTopicPicker } from '../ui/TopicPicker';
 
 const STORE = 'm3ta.tutor.v2';
 const VOICE_OK = 'm3ta.voice.ok';
 const PHOTO_QUESTION = 'Help me with the question in this photo.';
-const JUNIOR = ['Explain how to add fractions', "Explain probability like I'm five", 'Give me a fractions practice problem'];
-const SENIOR = ['Explain Chain Rule', "Explain Chain Rule like I'm five", 'Give me a Chain Rule practice problem'];
+const JUNIOR = ['Explain how to add fractions', "Explain photosynthesis like I'm five", 'What is a noun?', 'Give me a fractions practice problem'];
+const SENIOR = ['Explain quadratic equations', "Explain osmosis like I'm five", 'Teach me about inflation', 'Give me a practice problem on projectile motion'];
 
 const APPROACH_ICONS: Readonly<Record<ApproachKind, IconName>> = {
   standard: 'i-tutor', angle: 'i-spark', worked: 'i-analytics', recipe: 'i-list', eli5: 'i-star',
@@ -46,6 +48,35 @@ function BlockView({ block }: { block: Block }) {
     case 'callout':
       return <aside className="blk-callout"><Icon name="i-bulb" /><div><span className="blk-callout__label">{block.label}</span><p><MathText>{block.text}</MathText></p></div></aside>;
   }
+}
+
+/** The whole syllabus, to start a lesson from: search it, or narrow it down by subject and class. */
+function TopicBrowser({ syllabus, onTeach }: { syllabus: Syllabus; onTeach: (topic: string) => void }) {
+  const [find, setFind] = useState('');
+  const { picked, fields } = useTopicPicker(syllabus);
+  const all = allTopics(syllabus);
+  const words = find.trim().toLowerCase();
+  const found = words.length > 1 ? all.filter((t) => t.topic.name.toLowerCase().includes(words)) : [];
+  return (
+    <details className="browser">
+      <summary>Browse all {all.length} topics in {syllabus.subjects.length} subjects</summary>
+      <div className="browser__body">
+        <div className="field"><label htmlFor="find-topic">Search for a topic</label><input id="find-topic" type="text" autoComplete="off" value={find} onChange={(e) => setFind(e.target.value)} /></div>
+        {words.length > 1 ? (
+          <ul className="browser__found">
+            {found.slice(0, 12).map((t) => <li key={t.topic.id}><button type="button" onClick={() => onTeach(t.topic.name)}><strong>{t.topic.name}</strong><span>{t.subject}, {LEVEL_NAMES[t.level]}</span></button></li>)}
+            {found.length === 0 && <li className="browser__none">Nothing on the syllabus matches “{find.trim()}”. You can still ask about it below.</li>}
+            {found.length > 12 && <li className="browser__none">{found.length - 12} more. Type a little more to narrow it down.</li>}
+          </ul>
+        ) : (
+          <>
+            <div className="browser__menus">{fields}</div>
+            <button type="button" className="btn btn--primary btn--sm" disabled={!picked} onClick={() => picked && onTeach(picked.topic.name)}><span className="btn__label">Teach me this</span></button>
+          </>
+        )}
+      </div>
+    </details>
+  );
 }
 
 function Question({ msg }: { msg: UserMessage }) {
@@ -223,7 +254,9 @@ export function Tutor() {
   const [away, setAway] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const photos = useLoad<{ photos: boolean }>('/tutor').data?.photos === true;
+  const about = useLoad<{ photos: boolean; ai?: boolean }>('/tutor').data;
+  const photos = about?.photos === true;
+  const syllabus = useLoad<Syllabus>('/curriculum').data;
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState('');
@@ -240,7 +273,13 @@ export function Tutor() {
     const timer = window.setTimeout(() => {
       const mistake = parseMistake(params.get('mistake'));
       const question = topicQuestion(params.get('topic'));
+      const draft = params.get('ask')?.trim().slice(0, MAX_MESSAGE);
       setParams({}, { replace: true });
+      if (draft) {
+        // Someone else could have written this link, so the student reads it and sends it themselves.
+        setText(draft);
+        input.current?.focus();
+      }
       if (!mistake && !question) return;
       reset();
       void ask(mistake ? 'Why was my answer wrong?' : (question ?? ''), mistake ? { mistake } : {});
@@ -323,8 +362,8 @@ export function Tutor() {
       <Main className="tutor" labelledBy="tutor-title">
         <div className="tutor__head">
           <div>
-            <div className="tutor__title"><h1 id="tutor-title" tabIndex={-1}>AI Tutor</h1><span className="powered"><Icon name="i-spark" />Powered by AI</span></div>
-            <p className="tutor__sub">Ask for any explanation. If it doesn't click, just say so and I'll try a different way.</p>
+            <div className="tutor__title"><h1 id="tutor-title" tabIndex={-1}>AI Tutor</h1>{about && <span className="powered"><Icon name={about.ai === false ? 'i-list' : 'i-spark'} />{about.ai === false ? 'From the syllabus notes' : 'Powered by AI'}</span>}</div>
+            <p className="tutor__sub">{about?.ai === false ? "Ask about any topic on the JSS 1 to SS 3 syllabus. If it doesn't click, just say so and I'll try a different way." : "Ask anything, in any subject. If it doesn't click, just say so and I'll try a different way."}</p>
           </div>
           <div className="tutor__tools">
             <button type="button" className="btn btn--secondary btn--sm" onClick={() => { clearComposer(); reset(); toast('Started a new chat.'); input.current?.focus(); }}><Icon name="i-plus" /><span>New chat</span></button>
@@ -338,6 +377,7 @@ export function Tutor() {
                 <h2 id="empty-title">What are we learning today?</h2>
                 <p>Try one of these, or type your own question.</p>
                 <ul className="starters">{starters.map((s) => <li key={s}><button type="button" className="chip" onClick={() => send(s)}>{s}</button></li>)}</ul>
+                {syllabus && <TopicBrowser syllabus={syllabus} onTeach={(topic) => send(topicQuestion(topic) ?? topic)} />}
               </section>
             )}
             <ol className="messages" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation with your AI tutor">
@@ -392,7 +432,7 @@ export function Tutor() {
             ? <button type="button" className="send send--stop" aria-label="Stop answering" onClick={stop}><Icon name="i-stop" /></button>
             : <button type="submit" className="send" aria-label="Send message" disabled={opening || (!text.trim() && !photo)}><Icon name="i-send" /></button>}
         </form>
-        <p className="tutor__foot">Enter to send · Shift+Enter for a new line · Esc to stop. AI can make mistakes, so check important answers.</p>
+        <p className="tutor__foot">Enter to send · Shift+Enter for a new line · Esc to stop. {about?.ai === false ? 'Check important answers with your teacher or textbook.' : 'AI can make mistakes, so check important answers.'}</p>
       </Main>
     </PageStyles>
   );

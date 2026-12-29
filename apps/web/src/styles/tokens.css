@@ -5,6 +5,7 @@
    ========================================================================== */
 
 :root {
+  color-scheme: dark;
   --bg: #0b0f14;
   --bg-2: #10151c;
   --surface: #1a1f28;
@@ -16,7 +17,6 @@
   --text: #e9edf5;
 
   --accent: #6c8cff;
-  --accent-soft: rgba(108, 140, 255, 0.16);
   --teal: #4fd1c5;
   --ok: #34d399;
   --warn: #fbbf24;
@@ -25,6 +25,54 @@
   --metal-hi: #f2f5fb;
   --metal-mid: #c3cbd9;
   --metal-lo: #7c879c;
+
+  /* The same colours as numbers, for use with any strength: rgb(var(--muted-rgb) / 0.2). */
+  --bg-rgb: 11 15 20;
+  --text-rgb: 233 237 245;
+  --muted-rgb: 167 176 192;
+  --accent-rgb: 108 140 255;
+  --accent-deep-rgb: 28 36 62;
+  --teal-rgb: 79 209 197;
+  --teal-deep-rgb: 20 32 36;
+  --ok-rgb: 52 211 153;
+  --warn-rgb: 251 191 36;
+  --danger-rgb: 248 113 113;
+
+  /* Surfaces: a hollow, a panel, the two ends of a card, and things raised above it */
+  --inset-rgb: 14 18 24;
+  --panel-rgb: 26 31 40;
+  --card-hi-rgb: 30 36 47;
+  --card-lo-rgb: 17 21 28;
+  --raised-rgb: 33 39 51;
+  --raised-hi-rgb: 46 54 71;
+  --scrim-rgb: 5 7 10;
+  --shadow-rgb: 0 0 0;
+  --sheen-rgb: 255 255 255;
+  /* How dark the corners of the page get */
+  --edge: 0.55;
+  --field: #11151c;
+
+  /* Words on a coloured tint */
+  --text-2: #dde3ee;
+  --accent-text: #c9d5ff;
+  --teal-text: #a5ece5;
+  --ok-text: #8be9c2;
+  --warn-text: #f1d58c;
+  --danger-text: #f3c4c4;
+
+  /* The main button, and words on it and on solid colours */
+  --btn-hi: #eef2f9;
+  --btn-mid: #c3cbd9;
+  --btn-lo: #a7b0c0;
+  --on-btn: #0b0f14;
+  --on-fill: #0b0f14;
+
+  /* The 3D bars of the weekly chart */
+  --bar-1: #46557a;
+  --bar-2: #323d5c;
+  --bar-3: #2a3350;
+  --bar-4: #1f2740;
+  --bar-5: #6677a3;
 
   --r-sm: 10px;
   --r-md: 14px;
@@ -40,3 +88,85 @@
   --px: 0;
   --py: 0;
 }
+
+/* ---------- Light mode ---------- */
+[data-mode="light"] {
+  color-scheme: light;
+  --bg: #f1f4fa;
+  --bg-2: #e9eef7;
+  --surface: #ffffff;
+  --surface-2: #f3f6fc;
+  --line: #bdc7d9;
+  --line-soft: rgba(79, 91, 114, 0.2);
+  --muted: #4b576d;
+  --dim: #5f6a81;
+  --text: #141a26;
+
+  --accent: #3d5fe0;
+  --teal: #0c857b;
+  --ok: #0f8558;
+  --warn: #b26a00;
+  --danger: #cc3030;
+
+  --metal-hi: #4a566e;
+  --metal-mid: #35405a;
+  --metal-lo: #6d7890;
+
+  --bg-rgb: 241 244 250;
+  --text-rgb: 20 26 38;
+  --muted-rgb: 79 91 114;
+  --accent-rgb: 61 95 224;
+  --accent-deep-rgb: 226 232 252;
+  --teal-rgb: 12 133 123;
+  --teal-deep-rgb: 226 244 242;
+  --ok-rgb: 15 133 88;
+  --warn-rgb: 178 106 0;
+  --danger-rgb: 204 48 48;
+
+  --inset-rgb: 247 249 253;
+  --panel-rgb: 255 255 255;
+  --card-hi-rgb: 255 255 255;
+  --card-lo-rgb: 250 251 254;
+  --raised-rgb: 232 237 246;
+  --raised-hi-rgb: 218 225 238;
+  --scrim-rgb: 20 26 38;
+  --shadow-rgb: 96 110 142;
+  --edge: 0.14;
+  --field: #ffffff;
+
+  --text-2: #2a3345;
+  --accent-text: #2f4cc0;
+  --teal-text: #0a665f;
+  --ok-text: #0a6644;
+  --warn-text: #7d4a00;
+  --danger-text: #a02020;
+
+  --btn-hi: #35415f;
+  --btn-mid: #232d47;
+  --btn-lo: #1a2238;
+  --on-btn: #ffffff;
+  --on-fill: #ffffff;
+
+  --bar-1: #c0cae0;
+  --bar-2: #a9b6d1;
+  --bar-3: #98a6c4;
+  --bar-4: #8897b8;
+  --bar-5: #dde4f1;
+}
+
+/* ---------- Colour themes: one accent, in a dark and a light strength ---------- */
+:root { --accent-soft: rgb(var(--accent-rgb) / 0.16); }
+[data-mode="light"] { --accent-soft: rgb(var(--accent-rgb) / 0.12); }
+[data-accent="violet"] { --accent: #a78bfa; --accent-rgb: 167 139 250; --accent-text: #ddd2ff; --accent-deep-rgb: 40 32 66; }
+[data-mode="light"][data-accent="violet"] { --accent: #7c4de0; --accent-rgb: 124 77 224; --accent-text: #5f35bd; --accent-deep-rgb: 238 231 253; }
+[data-accent="pink"] { --accent: #f472b6; --accent-rgb: 244 114 182; --accent-text: #fbd0e6; --accent-deep-rgb: 62 28 46; }
+[data-mode="light"][data-accent="pink"] { --accent: #c92d7f; --accent-rgb: 201 45 127; --accent-text: #a31f64; --accent-deep-rgb: 252 230 241; }
+[data-accent="green"] { --accent: #4ade80; --accent-rgb: 74 222 128; --accent-text: #bdf3d0; --accent-deep-rgb: 22 50 34; }
+[data-mode="light"][data-accent="green"] { --accent: #15803d; --accent-rgb: 21 128 61; --accent-text: #12652f; --accent-deep-rgb: 225 245 232; }
+[data-accent="orange"] { --accent: #fb923c; --accent-rgb: 251 146 60; --accent-text: #fdd9b5; --accent-deep-rgb: 60 38 22; }
+[data-mode="light"][data-accent="orange"] { --accent: #bc520a; --accent-rgb: 188 82 10; --accent-text: #934007; --accent-deep-rgb: 253 236 222; }
+[data-accent="aqua"] { --accent: #22d3ee; --accent-rgb: 34 211 238; --accent-text: #b6effa; --accent-deep-rgb: 16 48 56; }
+[data-mode="light"][data-accent="aqua"] { --accent: #0e7490; --accent-rgb: 14 116 144; --accent-text: #0b5b71; --accent-deep-rgb: 222 243 248; }
+
+/* ---------- Larger text ---------- */
+[data-text="large"] #main { zoom: 1.12; }

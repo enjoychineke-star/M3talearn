@@ -23,10 +23,10 @@ describe('class levels: the rules', () => {
     assert.equal(levelOfTopicId('chain-rule'), null);
   });
 
-  it('tells the tutor the class and the exam, and nothing about university', () => {
+  it('tells the tutor the class and the exam, and no grade-point averages', () => {
     assert.match(systemPrompt('ss3'), /SS 3.*WAEC/s);
     assert.doesNotMatch(systemPrompt('jss1'), /WAEC|BECE/);
-    assert.doesNotMatch(systemPrompt(), /universit/i);
+    assert.doesNotMatch(systemPrompt(), /\bC?GPA\b/i);
   });
 });
 
@@ -46,8 +46,13 @@ describe('class levels: in the app', () => {
   type Topic = { id: string; subject: string; tried: boolean };
   const topicsOf = async (c: Client): Promise<Topic[]> => (await c.get('/api/quizzes/topics')).body['topics'] as Topic[];
 
-  it('needs a real class at sign-up', async () => {
-    for (const bad of [undefined, 'university', 'ss4', null]) {
+  it('leaves the class for the welcome form, and refuses one that does not exist', async () => {
+    const { client, status, body } = await signUp(undefined);
+    assert.equal(status, 201);
+    assert.equal((body['user'] as { level: unknown }).level, null);
+    assert.equal((await client.put('/api/me/level', { level: 'ss1' })).status, 204);
+    assert.equal((await client.get('/api/me')).body['level'], 'ss1');
+    for (const bad of ['university', 'ss4', null]) {
       const res = await signUp(bad);
       assert.equal(res.status, 422);
       assert.equal((res.body['error'] as { fields: Record<string, string> }).fields['level'], 'Choose your class.');

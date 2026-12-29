@@ -18,7 +18,7 @@ describe('sign up and sign in', () => {
     const res = await c.post('/api/auth/register', { name: 'Ngozi Eze', email: email.toUpperCase(), password: PASSWORD, level: 'ss2' });
     assert.equal(res.status, 201);
     assert.equal(res.body['status'], 'authenticated');
-    assert.deepEqual(Object.keys(res.body['user'] as object).sort(), ['email', 'id', 'level', 'name', 'role']);
+    assert.deepEqual(Object.keys(res.body['user'] as object).sort(), ['email', 'emailRequired', 'emailVerified', 'id', 'level', 'mfaEnabled', 'name', 'role']);
     assert.equal((res.body['user'] as { role: string }).role, 'student');
     assert.equal((res.body['user'] as { email: string }).email, email, 'e-mail is stored in lower case');
     const cookie = res.setCookie.find((l) => l.startsWith('m3ta_session='));

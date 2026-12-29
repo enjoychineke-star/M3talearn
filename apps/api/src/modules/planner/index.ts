@@ -6,6 +6,7 @@ import { notFound } from '../../platform/errors.js';
 import { parse, principalOf, type Guard } from '../../platform/http.js';
 import type { WorkerRegistry } from '../../platform/jobs.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
+import type { GuidanceApi } from '../guidance/index.js';
 import type { QuizzesApi } from '../quizzes/index.js';
 import { doneBody, generateBody, PlannerService, type PlannedSession } from './service.js';
 
@@ -39,8 +40,8 @@ const zoneOf = (raw: unknown): string => {
   return (tz ? validTimeZone(tz) : null) ?? DEFAULT_TIME_ZONE;
 };
 
-export function createPlanner(deps: { db: Db; limiter: RateLimiter; guard: Guard; quizzes: QuizzesApi; now?: () => Date }): PlannerModule {
-  const service = new PlannerService(deps.db, deps.limiter, deps.quizzes, deps.now ?? (() => new Date()));
+export function createPlanner(deps: { db: Db; limiter: RateLimiter; guard: Guard; quizzes: QuizzesApi; guidance: GuidanceApi; now?: () => Date }): PlannerModule {
+  const service = new PlannerService(deps.db, deps.limiter, deps.quizzes, deps.now ?? (() => new Date()), deps.guidance);
   return {
     api: {
       sessionsOn: (userId, day) => service.sessionsOn(userId, day),

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Db } from '../../platform/db.js';
-import { LEVEL_NAMES, LEVELS, SUBJECTS, topicSeeds, type Level, type SubjectSeed } from './data.js';
+import { LEVEL_NAMES, LEVELS, SUBJECTS, TOPIC_NOTES, topicSeeds, type Level, type SubjectSeed, type TopicNotes, type Track } from './data.js';
+import { TopicSearch, type Match } from './search.js';
 
 export const listQuery = z.object({
   subject: z.string().regex(/^[a-z-]{1,40}$/).optional(),
@@ -17,6 +18,9 @@ export interface CurriculumSubject {
   readonly id: string;
   readonly name: string;
   readonly note: string | null;
+  /** The senior streams that usually take it, and whether JAMB offers it. */
+  readonly tracks: readonly Track[];
+  readonly jamb: boolean;
   readonly levels: ReadonlyArray<{ readonly level: Level; readonly name: string; readonly topics: readonly CurriculumTopic[] }>;
 }
 
@@ -35,6 +39,8 @@ export interface TopicInfo {
 }
 
 export class CurriculumService {
+  private readonly searcher = new TopicSearch(TOPIC_NOTES.values());
+
   constructor(
     private readonly db: Db,
     private readonly subjects: readonly SubjectSeed[] = SUBJECTS,
@@ -73,6 +79,20 @@ export class CurriculumService {
     return row ? { id: row.id, name: row.name, subjectId: row.subject_id, subjectName: row.subject_name, level: row.level, levelName: LEVEL_NAMES[row.level] } : null;
   }
 
+  /** The study notes of one topic. */
+  notes(topicId: string): TopicNotes | null {
+    return TOPIC_NOTES.get(topicId) ?? null;
+  }
+
+  /** The topics a sentence is most likely about, best first. */
+  search(text: string, level: Level | null, limit?: number): Match[] {
+    return this.searcher.find(text, level, limit);
+  }
+
+  terms(text: string): string[] {
+    return this.searcher.terms(text);
+  }
+
   async list(query: ListQuery): Promise<CurriculumView> {
     const rows = await this.db.query<{ subject_id: string; level: Level; id: string; name: string }>(
       `SELECT t.subject_id, t.level, t.id, t.name
@@ -91,7 +111,8 @@ export class CurriculumService {
         name: LEVEL_NAMES[level],
         topics: mine.filter((r) => r.level === level).map((r) => ({ id: r.id, name: r.name })),
       }));
-      view.push({ id: subject.id, name: subject.name, note: subject.note, levels });
+      const known = this.subjects.find((s) => s.id === subject.id);
+      view.push({ id: subject.id, name: subject.name, note: subject.note, tracks: known?.tracks ?? [], jamb: known?.jamb ?? false, levels });
     }
     return { levels: LEVELS.map((id) => ({ id, name: LEVEL_NAMES[id], stage: id.startsWith('jss') ? ('junior' as const) : ('senior' as const) })), subjects: view };
   }

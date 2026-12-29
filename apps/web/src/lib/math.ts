@@ -26,12 +26,12 @@ const SYMBOLS: Record<string, string> = {
   pi: 'π', theta: 'θ', alpha: 'α', beta: 'β', lambda: 'λ', delta: 'δ', Delta: 'Δ',
   to: '→', rightarrow: '→', Rightarrow: '⇒', Leftrightarrow: '⇔',
   le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈',
-  ldots: '…', dots: '…', degree: '°',
+  ldots: '…', dots: '…', degree: '°', rho: 'ρ', omega: 'ω', mu: 'μ', sigma: 'σ', cup: '∪', cap: '∩', propto: '∝',
 };
-const BINARY = new Set(['cdot', 'times', 'div', 'pm', 'to', 'rightarrow', 'Rightarrow', 'Leftrightarrow', 'le', 'leq', 'ge', 'geq', 'neq', 'ne', 'approx']);
+const BINARY = new Set(['cdot', 'times', 'div', 'pm', 'to', 'rightarrow', 'Rightarrow', 'Leftrightarrow', 'le', 'leq', 'ge', 'geq', 'neq', 'ne', 'approx', 'cup', 'cap', 'propto']);
 const BIG_OPERATORS = new Set(['int', 'sum']);
-const GREEK = new Set(['pi', 'theta', 'alpha', 'beta', 'lambda', 'delta', 'Delta', 'infty']);
-const FUNCTIONS = new Set(['sin', 'cos', 'tan', 'ln', 'log', 'lim', 'exp', 'max', 'min', 'det']);
+const GREEK = new Set(['pi', 'theta', 'alpha', 'beta', 'lambda', 'delta', 'Delta', 'infty', 'rho', 'omega', 'mu', 'sigma']);
+const FUNCTIONS = new Set(['sin', 'cos', 'tan', 'ln', 'log', 'lim', 'exp', 'max', 'min', 'det', 'sec', 'cosec', 'cot']);
 const SPACES: Record<string, string> = { ',': 'thin', ';': 'med', ':': 'med', '!': 'neg', ' ': 'med', quad: 'quad', qquad: 'qquad' };
 const MATRICES: Record<string, 'b' | 'p' | 'n'> = { bmatrix: 'b', pmatrix: 'p', matrix: 'n' };
 
@@ -262,6 +262,17 @@ function parse(tokens: Token[]): HTMLElement[] {
       frac.append(top, bottom);
       return { node: frac, kind: 'operand' };
     }
+    if (name === 'binom') {
+      // "n choose r": the two numbers one above the other, in brackets.
+      const grid = el('span', 'mmatrix mmatrix--p');
+      grid.style.setProperty('--cols', '1');
+      for (const part of [parseArgument(), parseArgument()]) {
+        const cell = el('span', 'mcell');
+        cell.append(...part);
+        grid.appendChild(cell);
+      }
+      return { node: grid, kind: 'operand' };
+    }
     if (name === 'sqrt') {
       const body = parseArgument();
       const root = el('span', 'msqrt');
@@ -342,6 +353,10 @@ export function speak(tex: string) {
     s = s.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1) over ($2)');
   }
   s = s
+    .replace(/\\binom\{([^{}]*)\}\{([^{}]*)\}/g, ' $1 choose $2 ')
+    .replace(/\\cup/g, ' union ')
+    .replace(/\\cap/g, ' intersection ')
+    .replace(/\\propto/g, ' is proportional to ')
     .replace(/\\begin\{[a-z]*matrix\}/g, ' matrix, ')
     .replace(/\\end\{[a-z]*matrix\}/g, ' end matrix ')
     .replace(/\\\\/g, ' next row, ')

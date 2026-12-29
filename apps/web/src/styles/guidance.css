@@ -1,0 +1,45 @@
+/* My path. Needs studykit.css. A match is always written as a number too, never shown by the bar alone. */
+#main.path { max-width: 1080px; padding-top: 4px; }
+.path__head { padding: 8px 0 20px; }
+.path__head h1 { margin: 0; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.08; letter-spacing: -0.028em; outline: none; }
+.path__head p { margin-top: 8px; color: var(--muted); max-width: 70ch; }
+.path__body { display: grid; gap: 18px; }
+.path__empty, .path__note { margin: 0; color: var(--muted); font-size: 14.5px; }
+.path__empty a, .path__note a { color: var(--accent-text); }
+.path__find { width: min(100%, 260px); }
+
+.likes { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.likes fieldset { height: 100%; display: flex; flex-direction: column; justify-content: space-between; margin: 0; padding: 14px; border: 1px solid var(--line-soft); border-radius: 14px; background: rgb(var(--inset-rgb) / 0.6); min-width: 0; }
+.likes legend { float: left; width: 100%; padding: 0; margin-bottom: 12px; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.likes__row { clear: both; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.likes__row label { position: relative; }
+.likes__row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.likes__row span { display: grid; place-items: center; min-height: 40px; padding: 0 4px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; font-weight: 600; text-align: center; }
+.likes__row label:hover span { color: var(--text); }
+.likes__row input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.likes__row input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.route { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px; border: 1px solid var(--line-soft); border-radius: 16px; background: rgb(var(--inset-rgb) / 0.6); }
+.route--chosen { border-color: var(--accent); background: rgb(var(--accent-rgb) / 0.1); }
+.route p { margin: 0; font-size: 14.5px; color: var(--text-2); line-height: 1.5; }
+.route .btn { margin-top: auto; }
+.route__head { width: 100%; display: grid; gap: 8px; }
+.route h3 { margin: 0; font-size: 17px; line-height: 1.25; }
+.route p.route__field { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.route__line span { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.route details { width: 100%; font-size: 14px; }
+.route summary { min-height: 32px; display: flex; align-items: center; color: var(--accent-text); cursor: pointer; }
+.route p.route__warn { color: var(--warn-text); }
+.route p.route__hint { color: var(--muted); font-size: 13.5px; }
+.reasons { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+.fit { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.fit__bar { flex: 1; max-width: 140px; height: 8px; border-radius: 99px; background: rgb(var(--muted-rgb) / 0.18); overflow: hidden; }
+.fit__bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--teal)); }
+.fit--none { color: var(--muted); }
+.mine { display: grid; gap: 10px; margin-bottom: 14px; }
+.mine li { display: grid; gap: 2px; }
+.mine span { color: var(--muted); font-size: 14.5px; }
+@media (max-width: 640px) {
+  .likes, .routes { grid-template-columns: minmax(0, 1fr); }
+}

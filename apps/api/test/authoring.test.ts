@@ -261,7 +261,7 @@ describe('authoring: drafting, approving and publishing', () => {
     assert.equal((await w.db.first<{ n: number }>(`SELECT count(*)::int AS n FROM questions WHERE topic_id = $1`, [topic]))?.n, 5);
 
     const topics = (await student.client.req('GET', '/api/quizzes/topics')).body as { topics: Array<{ id: string; name: string; subject: string }> };
-    assert.deepEqual(topics.topics.find((x) => x.id === topic), { id: topic, name: 'Compound probability (SS 2)', subject: 'Mathematics', subjectScore: 70, tried: false });
+    assert.deepEqual(topics.topics.find((x) => x.id === topic), { id: topic, name: 'Compound probability (SS 2)', subject: 'Mathematics', subjectScore: 70, tried: false, level: 'ss2', questions: 5, fresh: 5 });
     const quiz = await post(student.client, '/api/quizzes', { topicId: topic });
     assert.equal(quiz.status, 200);
     assert.match(JSON.stringify(quiz.body), /what is 6 multiplied by/);

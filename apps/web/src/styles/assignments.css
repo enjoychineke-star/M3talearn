@@ -1,18 +1,18 @@
 /* Quizzes a teacher has set. Used on the teacher dashboard, My classes and Quizzes, next to each page's own sheet. */
 .asg { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
-.asg__item { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line-soft); background: rgba(14, 18, 24, 0.6); }
+.asg__item { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line-soft); background: rgb(var(--inset-rgb) / 0.6); }
 .asg__row { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
 .asg__info { flex: 1 1 240px; min-width: 0; display: grid; gap: 4px; }
 .asg__name { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 .asg__meta { font-size: 13.5px; line-height: 1.5; color: var(--muted); }
-.asg__note { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: #dde3ee; overflow-wrap: anywhere; }
+.asg__note { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
 .asg__tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.asg__chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 99px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: rgba(167, 176, 192, 0.12); color: var(--muted); }
+.asg__chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 99px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: rgb(var(--muted-rgb) / 0.12); color: var(--muted); }
 .asg__chip .ico { width: 14px; height: 14px; }
-.asg__chip--done { background: rgba(52, 211, 153, 0.12); color: #86efc5; }
-.asg__chip--late { background: rgba(251, 191, 36, 0.12); color: #f6d58a; }
-.asg__chip--missing { background: rgba(248, 113, 113, 0.12); color: #f7b0b0; }
-.asg__bar { display: block; height: 6px; margin-top: 4px; max-width: 320px; border-radius: 99px; background: rgba(167, 176, 192, 0.12); overflow: hidden; }
+.asg__chip--done { background: rgb(var(--ok-rgb) / 0.12); color: var(--ok-text); }
+.asg__chip--late { background: rgb(var(--warn-rgb) / 0.12); color: var(--warn-text); }
+.asg__chip--missing { background: rgb(var(--danger-rgb) / 0.12); color: var(--danger-text); }
+.asg__bar { display: block; height: 6px; margin-top: 4px; max-width: 320px; border-radius: 99px; background: rgb(var(--muted-rgb) / 0.12); overflow: hidden; }
 .asg__bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .asg__people { list-style: none; margin: 12px 0 0; padding: 4px 0 0; border-top: 1px solid var(--line-soft); }
 .asg__people li { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; padding: 9px 0; font-size: 14.5px; }
@@ -25,8 +25,8 @@
 .set-for-you { margin-bottom: 18px; }
 .set-for-you h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 @media (max-width: 640px) { .asg__grid { grid-template-columns: minmax(0, 1fr); } }
-.asg-nudge { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; padding: 14px 18px; border-radius: 16px; border: 1px solid rgba(108, 140, 255, 0.4); background: rgba(28, 36, 62, 0.55); color: var(--text); text-decoration: none; line-height: 1.45; }
-.asg-nudge:hover { border-color: rgba(108, 140, 255, 0.75); }
+.asg-nudge { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; padding: 14px 18px; border-radius: 16px; border: 1px solid rgb(var(--accent-rgb) / 0.4); background: rgb(var(--accent-deep-rgb) / 0.55); color: var(--text); text-decoration: none; line-height: 1.45; }
+.asg-nudge:hover { border-color: rgb(var(--accent-rgb) / 0.75); }
 .asg-nudge > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .asg-nudge small { display: block; font-size: 13.5px; color: var(--muted); }
 .asg-nudge > .ico:first-child { color: var(--accent); }
