@@ -43,4 +43,7 @@ export type IconName =
   | 'i-download'
   | 'i-loop'
   | 'i-moon'
-  | 'i-target';
+  | 'i-target'
+  | 'i-up'
+  | 'i-down'
+  | 'i-flat';

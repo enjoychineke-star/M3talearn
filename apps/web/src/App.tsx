@@ -1,6 +1,7 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
 import { useSession } from './lib/session';
 import { localStore } from './lib/store';
+import { Analytics } from './pages/Analytics';
 import { AuthLayout } from './pages/AuthLayout';
 import { ChooseClass } from './pages/ChooseClass';
 import { Dashboard } from './pages/Dashboard';
@@ -73,6 +74,7 @@ export function App() {
         <Route element={<StudentsOnly />}>
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="quiz" element={<QuizPage />} />
+          <Route path="analytics" element={<Analytics />} />
           <Route path="tutor" element={<Tutor />} />
           <Route path="plan" element={<Planner />} />
           <Route path="notes" element={<Notes />} />

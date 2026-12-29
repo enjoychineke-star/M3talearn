@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { api, messageOf, tzQuery } from '../lib/api';
 import { duration, firstName, greeting, parseDay, plural, reducedMotion, signed } from '../lib/format';
 import type { Dashboard as Data, DayMinutes, FocusItem, Practice, Subject } from '../lib/types';
+import { useGrown } from '../lib/useGrown';
 import { useTitle } from '../lib/useTitle';
 import dashboardCss from '../styles/dashboard.css?url';
 import { Icon } from '../ui/Icon';
@@ -34,16 +35,6 @@ function useCount(to: number): number {
     return () => cancelAnimationFrame(raf);
   }, [to]);
   return value;
-}
-
-/** True just after the first paint, so bars and rings grow from zero. */
-function useGrown(): boolean {
-  const [grown, setGrown] = useState(false);
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setGrown(true));
-    return () => cancelAnimationFrame(raf);
-  }, []);
-  return grown;
 }
 
 function Delta({ value, text, rest }: { value: number; text: string; rest: string }) {

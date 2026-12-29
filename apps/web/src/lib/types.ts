@@ -38,6 +38,16 @@ export interface QuizResult {
 }
 export interface AnswerOutcome { correct: boolean; correctOptionId: string; explanation: string; next: Question | null; result: QuizResult | null }
 
+export interface Analytics {
+  heatmap: { days: DayMinutes[] };
+  weeks: { weekStart: string; minutes: number; avgScore: number | null; quizzes: number; current: boolean }[];
+  months: { month: string; minutes: number; avgScore: number | null; current: boolean }[];
+  subjects: { name: string; score: number; previous: number | null; minutes: number; tried: boolean }[];
+  weakConcepts: { concept: string; subject: string; quizTopic: string | null; accuracy: number; attempts: number; trend: 'up' | 'down' | 'flat' }[];
+  growth: { weekStart: string; confidence: number | null }[];
+  practice: Practice;
+}
+
 export interface Availability { days: number[]; startTime: string; sessionMinutes: number }
 export type PlanTask = { kind: 'learn' | 'revision'; minutes: number } | { kind: 'questions'; count: number; minutes: number };
 export interface PlanSession { id: string; start: string; end: string; topicId: string; topic: string; subject: string; priority: 'high' | 'normal'; tasks: PlanTask[]; done: boolean }

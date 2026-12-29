@@ -210,7 +210,7 @@ describe('insights: analytics numbers', () => {
     assert.equal(a.growth.length, 12);
     assert.equal(a.growth[11]?.confidence, 75);
     assert.equal(a.growth[11]?.weekStart, '2026-11-02');
-    assert.equal(a.growth[0]?.confidence, 60, 'before the first quiz');
+    assert.equal(a.growth[0]?.confidence, null, 'before the first quiz');
     assert.equal(a.growth[6]?.confidence, 62, 'the week of the 40-day-ago quiz');
   });
 
@@ -228,7 +228,7 @@ describe('insights: analytics numbers', () => {
     const none = buildAnalytics(history([]), UTC);
     assert.equal(none.heatmap.days.every((d) => d.minutes === 0), true);
     assert.equal(none.weakConcepts.length, 0);
-    assert.equal(none.growth.every((g) => g.confidence === 60), true);
+    assert.equal(none.growth.every((g) => g.confidence === null), true);
     assert.equal(none.weeks.every((w) => w.avgScore === null && w.quizzes === 0), true);
     assert.equal(none.practice.average, null);
     assert.equal(none.practice.topicsPractised, 0);

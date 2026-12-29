@@ -125,6 +125,10 @@ class Timeline {
     return this.h.confidence ?? STARTING_CONFIDENCE;
   }
 
+  startedBy(day: string): boolean {
+    return this.attempts.some((a) => a.day <= day);
+  }
+
   /** Whether the student has finished a quiz in this subject. Until then its score is only a starting point. */
   tried(subject: string): boolean {
     return this.h.subjectScores[subject] !== undefined || this.attempts.some((a) => a.subject === subject);
@@ -264,7 +268,8 @@ export interface Analytics {
   months: Array<{ month: string; minutes: number; avgScore: number | null; current: boolean }>;
   subjects: Array<{ name: string; score: number; previous: number | null; minutes: number; tried: boolean }>;
   weakConcepts: Array<{ concept: string; subject: string; quizTopic: string | null; accuracy: number; attempts: number; trend: Trend }>;
-  growth: Array<{ weekStart: string; confidence: number }>;
+  /** Null for weeks before the first quiz: the starting confidence is a guess, not something the student did. */
+  growth: Array<{ weekStart: string; confidence: number | null }>;
   practice: Practice;
 }
 
@@ -324,7 +329,7 @@ export function buildAnalytics(h: QuizHistory, clock: Clock, plan?: PlanInput, l
     const start = addDays(thisMonday, -7 * (11 - i));
     return { weekStart: start, end: upTo(addDays(start, 6)) };
   });
-  const growth = growthDays.map((w) => ({ weekStart: w.weekStart, confidence: t.confidenceAt(w.end) }));
+  const growth = growthDays.map((w) => ({ weekStart: w.weekStart, confidence: t.startedBy(w.end) ? t.confidenceAt(w.end) : null }));
 
   return {
     heatmap: { days: heatmap },
