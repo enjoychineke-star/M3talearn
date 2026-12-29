@@ -13,6 +13,8 @@ import * as repo from './repo.js';
 import { registerAuthRoutes } from './routes.js';
 import { AuthService, type PublicUser } from './service.js';
 
+export { emailSchema, nameSchema } from './schemas.js';
+
 export type { PublicUser } from './service.js';
 export type { AccountCounts, AccountState, DirectoryEntry, DirectoryQuery, DirectoryRole, DirectorySort } from './directory.js';
 
@@ -25,6 +27,8 @@ export interface AuthApi {
   userNames(ids: readonly string[]): Promise<Map<string, string>>;
   /** Creates an account with any role (CLI, and later the admin module). Sign-up on the web only makes students. */
   createUser(input: { email: string; name: string; role: Role; password: string; level?: Level | null }): Promise<PublicUser>;
+  /** Makes a teacher account and e-mails them a link to choose their password. */
+  inviteTeacher(input: { email: string; name: string }): Promise<PublicUser>;
   /** Looks an account up by e-mail (operator tools only). */
   findByEmail(email: string): Promise<PublicUser | null>;
   /** Teachers or students, filtered, sorted and paged. No e-mail addresses are ever returned. */
@@ -55,6 +59,7 @@ export function createAuth(deps: { config: Config; db: Db; limiter: RateLimiter;
     api: {
       userNames: (ids) => service.userNames(ids),
       createUser: (input) => service.createUser(input),
+      inviteTeacher: (input) => service.inviteTeacher(input),
       findByEmail: async (email) => {
         const row = await repo.userByEmail(deps.db, email.trim().toLowerCase());
         return row ? { id: row.id, name: row.name, email: row.email, role: row.role, level: row.level } : null;

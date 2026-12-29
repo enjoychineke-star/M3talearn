@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Db } from '../../platform/db.js';
+import type { Level } from '../../platform/levels.js';
 
 /** What other modules (the admin dashboard) may ask about accounts. Never includes e-mail addresses or secrets. */
 export type DirectoryRole = 'teacher' | 'student';
@@ -27,6 +28,8 @@ export interface DirectoryQuery {
 export interface DirectoryEntry {
   readonly id: string;
   readonly name: string;
+  /** The class a student chose, or null. */
+  readonly level: Level | null;
   readonly status: AccountState;
   readonly createdAt: Date;
   /** Latest sign-in or request, or null for someone who never signed in. */
@@ -56,6 +59,7 @@ const SORTS: Readonly<Record<DirectorySort, string>> = {
 interface Row {
   id: string;
   name: string;
+  level: Level | null;
   status: AccountState;
   created_at: Date;
   last_active: Date | null;
@@ -84,13 +88,13 @@ export async function directory(db: Db, query: DirectoryQuery): Promise<{ rows: 
   const offset = add(Math.max(0, Math.floor(query.offset)));
   const [rows, count] = await Promise.all([
     db.query<Row>(
-      `SELECT u.id, u.name, u.status, u.created_at, ${LAST_ACTIVE} AS last_active FROM users u WHERE ${clause} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`,
+      `SELECT u.id, u.name, u.level, u.status, u.created_at, ${LAST_ACTIVE} AS last_active FROM users u WHERE ${clause} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`,
       params,
     ),
     db.first<{ n: number }>(`SELECT count(*) AS n FROM users u WHERE ${clause}`, params.slice(0, params.length - 2)),
   ]);
   return {
-    rows: rows.map((r) => ({ id: r.id, name: r.name, status: r.status, createdAt: r.created_at, lastActiveAt: r.last_active })),
+    rows: rows.map((r) => ({ id: r.id, name: r.name, level: r.level, status: r.status, createdAt: r.created_at, lastActiveAt: r.last_active })),
     total: count?.n ?? 0,
   };
 }

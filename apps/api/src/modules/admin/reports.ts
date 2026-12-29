@@ -42,7 +42,7 @@ export async function buildReport(deps: AdminDeps, type: ReportType, range: Repo
     }
     case 'students': {
       title = 'Students';
-      columns = ['Student', 'School', 'Grade', 'Average score', 'Days since active', 'Plan', 'Status', 'Joined'];
+      columns = ['Student', 'School', 'Class', 'Average score', 'Days since active', 'Plan', 'Status', 'Joined'];
       rows = (await allPeople(deps, 'student', since)).students.map((s) => [cell(s.name), cell(s.school ?? 'Independent'), s.grade, s.average ?? '', s.lastActiveDays, PLAN_LABEL[s.plan], s.status, day(s.joined)]);
       break;
     }

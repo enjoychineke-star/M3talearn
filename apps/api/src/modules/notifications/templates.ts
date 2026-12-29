@@ -27,6 +27,24 @@ export const templates = {
     };
   },
 
+  invitation(data: { name: string; link: string; days: number }): Rendered {
+    return {
+      subject: 'Your M3taLearn teacher account',
+      text: [
+        `Hi ${oneLine(data.name)},`,
+        '',
+        'A teacher account was made for you on M3taLearn. Open this link to choose your password:',
+        '',
+        data.link,
+        '',
+        `The link works once and expires in ${data.days} days. After that, use "Forgot password?" on the sign-in page to get a new one.`,
+        'If you were not expecting this, you can ignore this e-mail.',
+        '',
+        'The M3taLearn team',
+      ].join('\n'),
+    };
+  },
+
   passwordChanged(data: { name: string }): Rendered {
     return {
       subject: 'Your M3taLearn password was changed',

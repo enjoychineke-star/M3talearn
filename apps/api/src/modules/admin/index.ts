@@ -5,7 +5,7 @@ import { parse, principalOf, type Guard } from '../../platform/http.js';
 import type { AuthApi } from '../auth/index.js';
 import type { ClassesApi } from '../classes/index.js';
 import type { QuizzesApi } from '../quizzes/index.js';
-import { announcementBody, idParams, listQuery, reportParams, reportQuery, statusBody, statusParams } from './schemas.js';
+import { announcementBody, idParams, inviteBody, listQuery, moveBody, personParams, reportParams, reportQuery, schoolBody, statusBody, statusParams } from './schemas.js';
 import { AdminService } from './service.js';
 
 /**
@@ -14,7 +14,7 @@ import { AdminService } from './service.js';
  * through their public interfaces.
  */
 export interface AdminApi {
-  /** Operator tools (CLI and tests). Until a payment provider and an onboarding flow exist, schools and plans are entered here. */
+  /** Operator tools (CLI and tests). Until a payment provider exists, subscriptions are entered here. */
   createSchool: AdminService['createSchool'];
   findSchool: AdminService['findSchool'];
   assignMember: AdminService['assignMember'];
@@ -47,6 +47,13 @@ export function createAdmin(deps: { db: Db; config: Config; guard: Guard; auth: 
       app.get('/api/admin/students', admin, async (request) => service.students(parse(listQuery, request.query)));
       app.get('/api/admin/subscriptions', admin, async (request) => service.subscriptions(parse(listQuery, request.query)));
       app.get('/api/admin/school-options', admin, async () => service.schoolOptions());
+      app.post('/api/admin/schools', admin, async (request) => service.addSchool(principalOf(request), parse(schoolBody, request.body)));
+      app.put('/api/admin/schools/:id', admin, async (request) => service.editSchool(principalOf(request), parse(idParams, request.params).id, parse(schoolBody, request.body)));
+      app.post('/api/admin/teachers', admin, async (request) => service.inviteTeacher(principalOf(request), parse(inviteBody, request.body)));
+      app.put('/api/admin/:kind/:id/school', admin, async (request) => {
+        const params = parse(personParams, request.params);
+        return service.movePerson(principalOf(request), params.kind, params.id, parse(moveBody, request.body).schoolId);
+      });
       app.post('/api/admin/:kind/:id/status', admin, async (request) => {
         const params = parse(statusParams, request.params);
         return service.setStatus(principalOf(request), params.kind, params.id, parse(statusBody, request.body).status);

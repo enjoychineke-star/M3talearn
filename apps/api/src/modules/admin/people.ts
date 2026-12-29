@@ -1,4 +1,5 @@
 import { UUID_RE } from '../../platform/crypto.js';
+import { LEVEL_NAMES } from '../../platform/levels.js';
 import type { DirectoryEntry, DirectoryRole } from '../auth/index.js';
 import { PERSON_STATUSES, type ListQuery, type Plan } from './schemas.js';
 import { daysAgo, lastPage, likePattern, MAX_ROWS, oneOf, PAGE_SIZE, pageOfList, type AdminDeps, type Page } from './shared.js';
@@ -93,7 +94,7 @@ export async function studentRows(deps: AdminDeps, entries: readonly DirectoryEn
       id: e.id,
       name: e.name,
       school: school?.school_name ?? null,
-      grade: school?.grade ?? 'Not set',
+      grade: school?.grade ?? (e.level ? LEVEL_NAMES[e.level] : 'Not set'),
       average: performance.get(e.id)?.average ?? null,
       lastActiveDays: daysAgo(e.lastActiveAt, e.createdAt, now),
       plan: ownPlan.get(e.id) ?? school?.school_plan ?? 'free',

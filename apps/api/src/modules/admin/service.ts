@@ -1,13 +1,13 @@
 import { UUID_RE } from '../../platform/crypto.js';
-import { notFound } from '../../platform/errors.js';
+import { notFound, validation } from '../../platform/errors.js';
 import type { Principal } from '../../platform/principal.js';
 import { publishAnnouncement, listAnnouncements, withdrawAnnouncement, noticesFor } from './announcements.js';
 import { cancelSubscription, createSubscription, listSubscriptions } from './billing.js';
 import { listStudents, listTeachers } from './people.js';
 import { buildReport, rangeLabel } from './reports.js';
 import { mrrCents, revenue } from './revenue.js';
-import { assignMember, createSchool, findSchool, listSchools, schoolOptions } from './schools.js';
-import type { AnnouncementInput, ListQuery, ReportRange, ReportType } from './schemas.js';
+import { assignMember, createSchool, findSchool, listSchools, schoolOptions, updateSchool } from './schools.js';
+import type { AnnouncementInput, InviteInput, ListQuery, ReportRange, ReportType, SchoolInput } from './schemas.js';
 import { audit, DAY_MS, type AdminDeps } from './shared.js';
 
 /** The admin dashboard's behaviour. Routes call these; each one assumes the caller is already known to be an admin. */
@@ -60,6 +60,50 @@ export class AdminService {
     if (!changed) throw notFound('That no longer exists.');
     await audit(this.deps.db, actor, `${verb} ${role} ${changed.name}`);
     return { id: changed.id, status: changed.status };
+  }
+
+  async addSchool(actor: Principal, input: SchoolInput): Promise<{ id: string; name: string }> {
+    return this.deps.db.tx(async (tx) => {
+      const school = await createSchool({ ...this.deps, db: tx }, input);
+      await audit(tx, actor, `Added school ${school.name}`);
+      return school;
+    });
+  }
+
+  async editSchool(actor: Principal, id: string, input: SchoolInput): Promise<{ id: string; name: string }> {
+    return this.deps.db.tx(async (tx) => {
+      const school = await updateSchool(tx, id, input);
+      await audit(tx, actor, `Edited school ${school.name}`);
+      return school;
+    });
+  }
+
+  /** Makes a teacher account. The teacher chooses the password from an e-mailed link, so no admin ever knows it. */
+  async inviteTeacher(actor: Principal, input: InviteInput): Promise<{ id: string; name: string }> {
+    const school = input.schoolId ? await findSchool(this.deps, input.schoolId) : null;
+    if (input.schoolId && !school) throw validation('Choose a school.', { schoolId: 'That school no longer exists.' });
+    const teacher = await this.deps.auth.inviteTeacher({ name: input.name, email: input.email });
+    if (school) await assignMember(this.deps, { userId: teacher.id, role: 'teacher', schoolId: school.id });
+    await audit(this.deps.db, actor, `Invited teacher ${teacher.name}${school ? ` to ${school.name}` : ''}`);
+    return { id: teacher.id, name: teacher.name };
+  }
+
+  /** Puts someone in a school, or takes them out of theirs (null). Their classes and results do not change. */
+  async movePerson(actor: Principal, kind: 'teachers' | 'students', id: string, schoolId: string | null): Promise<{ ok: true }> {
+    const role = kind === 'teachers' ? 'teacher' : 'student';
+    const person = (await this.deps.auth.directory({ role, ids: [id], sort: 'name', dir: 'asc', limit: 1, offset: 0 })).rows[0];
+    if (!person) throw notFound('That person no longer exists.');
+    return this.deps.db.tx(async (tx) => {
+      const deps = { ...this.deps, db: tx };
+      if (schoolId === null) {
+        const left = await tx.first('DELETE FROM school_members WHERE user_id = $1 RETURNING user_id', [id]);
+        if (left) await audit(tx, actor, `Took ${role} ${person.name} out of their school`);
+        return { ok: true };
+      }
+      await assignMember(deps, { userId: id, role, schoolId });
+      await audit(tx, actor, `Moved ${role} ${person.name} to ${(await findSchool(deps, schoolId))?.name ?? 'a school'}`);
+      return { ok: true };
+    });
   }
 
   async report(actor: Principal, type: ReportType, range: ReportRange) {

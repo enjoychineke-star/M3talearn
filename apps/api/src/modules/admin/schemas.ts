@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailSchema, nameSchema } from '../auth/index.js';
 
 const noControlChars = (s: string): boolean => !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(s);
 
@@ -16,6 +17,24 @@ export type ListQuery = z.infer<typeof listQuery>;
 export const idParams = z.object({ id: z.string().min(1).max(64) });
 export const statusBody = z.object({ status: z.enum(['active', 'suspended']) });
 export const statusParams = z.object({ kind: z.enum(['schools', 'teachers', 'students']), id: z.string().min(1).max(64) });
+
+const place = z.string().trim().max(80, 'Keep it under 80 characters.').refine(noControlChars, 'No control characters, please.').default('');
+export const schoolBody = z.object({
+  name: z.string().trim().min(2, 'Use at least 2 characters.').max(120, 'Keep it under 120 characters.').refine(noControlChars, 'No control characters, please.'),
+  city: place,
+  country: place,
+  plan: z.enum(['free', 'pro', 'school', 'campus']),
+  /** Ignored for a suspended school: re-activating it is its own step. */
+  status: z.enum(['active', 'trial']),
+  seats: z.number().int('Use a whole number.').min(0, 'Use 0 or more.').max(1_000_000, 'That is too many.'),
+});
+export type SchoolInput = z.infer<typeof schoolBody>;
+
+export const inviteBody = z.object({ name: nameSchema, email: emailSchema, schoolId: z.string().uuid('Choose a school.').optional() });
+export type InviteInput = z.infer<typeof inviteBody>;
+/** null takes the person out of their school. */
+export const moveBody = z.object({ schoolId: z.string().uuid('Choose a school.').nullable() });
+export const personParams = z.object({ kind: z.enum(['teachers', 'students']), id: z.string().min(1).max(64) });
 
 export const REPORT_TYPES = ['schools', 'teachers', 'students', 'subscriptions', 'revenue'] as const;
 export const RANGES = ['30d', '90d', '12m', 'all'] as const;

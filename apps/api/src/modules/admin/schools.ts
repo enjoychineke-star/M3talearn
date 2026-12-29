@@ -1,7 +1,8 @@
 import { UUID_RE } from '../../platform/crypto.js';
 import { conflict, notFound, validation } from '../../platform/errors.js';
 import { isUniqueViolation } from '../../platform/db.js';
-import { ACCOUNT_STATUSES, PLANS, type ListQuery, type Plan } from './schemas.js';
+import type { Db } from '../../platform/db.js';
+import { ACCOUNT_STATUSES, PLANS, type ListQuery, type Plan, type SchoolInput } from './schemas.js';
 import { lastPage, likePattern, oneOf, PAGE_SIZE, sortDirection, Where, type AdminDeps, type Page } from './shared.js';
 
 export interface SchoolRow {
@@ -120,7 +121,6 @@ export interface NewSchool {
   readonly seats?: number;
 }
 
-/** Used by the CLI and tests: schools are set up by an operator for now, not through the dashboard. */
 export async function createSchool(deps: AdminDeps, input: NewSchool): Promise<{ id: string; name: string }> {
   const name = input.name.trim();
   if (name.length < 2 || name.length > 120) throw validation('School names are 2 to 120 characters.', { name: 'Use 2 to 120 characters.' });
@@ -130,6 +130,22 @@ export async function createSchool(deps: AdminDeps, input: NewSchool): Promise<{
       [name, input.city?.trim() ?? '', input.country?.trim() ?? '', input.plan ?? 'school', input.status ?? 'trial', input.seats ?? 0],
     );
     if (!row) throw new Error('insert failed');
+    return row;
+  } catch (error) {
+    if (isUniqueViolation(error)) throw conflict('A school with that name already exists.');
+    throw error;
+  }
+}
+
+/** Changes a school's details. A suspended school stays suspended. */
+export async function updateSchool(db: Db, id: string, input: SchoolInput): Promise<{ id: string; name: string }> {
+  if (!UUID_RE.test(id)) throw notFound('That school no longer exists.');
+  try {
+    const row = await db.first<{ id: string; name: string }>(
+      `UPDATE schools SET name = $2, city = $3, country = $4, plan = $5, seats = $6, status = CASE WHEN status = 'suspended' THEN status ELSE $7 END WHERE id = $1 RETURNING id, name`,
+      [id, input.name, input.city, input.country, input.plan, input.seats, input.status],
+    );
+    if (!row) throw notFound('That school no longer exists.');
     return row;
   } catch (error) {
     if (isUniqueViolation(error)) throw conflict('A school with that name already exists.');

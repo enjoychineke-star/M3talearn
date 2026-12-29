@@ -6,6 +6,7 @@ import { SessionProvider } from './lib/session';
 import { fetchEarly } from './ui/PageStyles';
 import { Background } from './ui/Scene';
 import { ToastProvider } from './ui/Toasts';
+import adminCss from './styles/admin.css?url';
 import analyticsCss from './styles/analytics.css?url';
 import authCss from './styles/styles.css?url';
 import assignmentsCss from './styles/assignments.css?url';
@@ -27,7 +28,7 @@ import './styles/scene.css';
 import './styles/web.css';
 
 // Together these are about 35 kB. Having them ready means no page waits for its styles on a slow connection.
-fetchEarly([authCss, shellCss, dashboardCss, quizCss, mathCss, tutorCss, plannerCss, studykitCss, notesCss, flashcardsCss, analyticsCss, classesCss, teacherCss, questionsCss, assignmentsCss]);
+fetchEarly([authCss, shellCss, dashboardCss, quizCss, mathCss, tutorCss, plannerCss, studykitCss, notesCss, flashcardsCss, analyticsCss, classesCss, teacherCss, questionsCss, assignmentsCss, adminCss]);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html must contain #root');

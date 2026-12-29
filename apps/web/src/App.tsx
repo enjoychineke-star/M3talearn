@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
 import { useSession, useUser } from './lib/session';
 import { localStore } from './lib/store';
 import type { Role } from './lib/types';
+import { Admin } from './pages/Admin';
 import { Analytics } from './pages/Analytics';
 import { AuthLayout } from './pages/AuthLayout';
 import { Classes } from './pages/Classes';
@@ -38,7 +39,7 @@ function Only({ roles }: { roles: readonly Role[] }) {
 function FirstPage() {
   const { role } = useUser();
   if (role === 'student') return <Dashboard />;
-  return role === 'teacher' ? <Teacher /> : <Navigate to="/questions" replace />;
+  return role === 'teacher' ? <Teacher /> : <Admin />;
 }
 
 /** Sign-in pages. Someone already signed in goes straight to the app. */

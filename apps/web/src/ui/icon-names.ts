@@ -48,4 +48,7 @@ export type IconName =
   | 'i-down'
   | 'i-flat'
   | 'i-copy'
-  | 'i-link';
+  | 'i-link'
+  | 'i-search'
+  | 'i-pause'
+  | 'i-megaphone';

@@ -74,12 +74,12 @@ describe('the dashboard', () => {
     open('/dashboard', { 'GET /api/me': [200, { ...ADA, level: null }] });
     await screen.findByRole('heading', { name: 'Which class are you in?' });
   });
-  it('takes a teacher who opens a student page to their dashboard, and an admin to the question bank', async () => {
+  it('takes a teacher who opens a student page to their dashboard, and an admin to theirs', async () => {
     open('/quiz', { 'GET /api/me': [200, { ...ADA, role: 'teacher', level: null }], 'GET /api/teacher/classes': [200, { classes: [] }] });
     await screen.findByRole('heading', { name: 'You have no classes yet' });
     cleanup();
-    open('/quiz', { 'GET /api/me': [200, { ...ADA, role: 'admin', level: null }], 'GET /api/curriculum': [200, { levels: [], subjects: [] }] });
-    await screen.findByRole('heading', { name: 'Question bank' });
+    open('/quiz', { 'GET /api/me': [200, { ...ADA, role: 'admin', level: null }], 'GET /api/admin/overview': [500, {}] });
+    await screen.findByRole('heading', { name: 'Admin dashboard' });
   });
   it('keeps question answers away from students', async () => {
     const sent = open('/questions', { 'GET /api/me': [200, ADA] });

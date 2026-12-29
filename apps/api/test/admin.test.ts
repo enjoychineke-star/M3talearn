@@ -469,3 +469,89 @@ describe('admin: announcements', () => {
     assert.equal(res.body['body'], '<script>alert(1)</script> is just text');
   });
 });
+
+describe('admin: adding and changing schools and people', () => {
+  let s: Seed;
+  before(async () => {
+    w = await startWorld();
+    s = await seed();
+  });
+  after(async () => w.close());
+
+  const SCHOOL = { name: 'Riverside College', city: 'Ibadan', country: 'Nigeria', plan: 'school', status: 'trial', seats: 120 };
+  const latest = async (): Promise<unknown> => ((await s.admin.client.get('/api/admin/audit')).body['entries'] as Json[])[0]?.['action'];
+  const find = async (kind: string, name: string): Promise<Json | undefined> => items((await s.admin.client.get(`/api/admin/${kind}?q=${encodeURIComponent(name)}`)).body)[0];
+
+  it('refuses everyone but admins', async () => {
+    for (const who of [s.ada, s.amara]) {
+      assert.equal((await who.client.post('/api/admin/schools', SCHOOL)).status, 403);
+      assert.equal((await who.client.put(`/api/admin/schools/${s.greenfield}`, SCHOOL)).status, 403);
+      assert.equal((await who.client.post('/api/admin/teachers', { name: 'Eve Eze', email: 'eve@school.test' })).status, 403);
+      assert.equal((await who.client.put(`/api/admin/teachers/${s.ben.id}/school`, { schoolId: null })).status, 403);
+    }
+  });
+
+  it('adds a school, refuses a name in use, and edits it', async () => {
+    const made = await s.admin.client.post('/api/admin/schools', SCHOOL);
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    assert.equal(await latest(), 'Added school Riverside College');
+    assert.equal((await s.admin.client.post('/api/admin/schools', { ...SCHOOL, name: 'riverside college' })).status, 409);
+    assert.equal((await s.admin.client.post('/api/admin/schools', { ...SCHOOL, name: 'X', seats: -1 })).status, 422);
+    const url = `/api/admin/schools/${made.body['id'] as string}`;
+    assert.equal((await s.admin.client.put(url, { ...SCHOOL, city: 'Oyo', status: 'active', seats: 90 })).status, 200);
+    const row = await find('schools', 'Riverside');
+    assert.deepEqual([row?.['city'], row?.['status'], row?.['seats']], ['Oyo', 'active', 90]);
+    assert.equal((await s.admin.client.put(url, { ...SCHOOL, name: 'Greenfield College' })).status, 409);
+    assert.equal((await s.admin.client.put('/api/admin/schools/00000000-0000-4000-8000-000000000000', SCHOOL)).status, 404);
+  });
+
+  it('editing never re-activates a suspended school', async () => {
+    await s.admin.client.post(`/api/admin/schools/${s.hillcrest}/status`, { status: 'suspended' });
+    await s.admin.client.put(`/api/admin/schools/${s.hillcrest}`, { ...SCHOOL, name: 'Hillcrest Academy', status: 'active' });
+    assert.equal((await find('schools', 'Hillcrest'))?.['status'], 'suspended');
+  });
+
+  it('invites a teacher, who chooses a password from the e-mail and signs in', async () => {
+    await w.runner.drain();
+    w.mail.sent.length = 0;
+    const made = await s.admin.client.post('/api/admin/teachers', { name: 'Tola Ade', email: 'Tola.Ade@school.test', schoolId: s.greenfield });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    assert.deepEqual(Object.keys(made.body).sort(), ['id', 'name']);
+    assert.equal(await latest(), 'Invited teacher Tola Ade to Greenfield College');
+    assert.equal((await find('teachers', 'Tola'))?.['school'], 'Greenfield College');
+    await w.runner.drain();
+    assert.deepEqual(w.mail.sent.map((m) => m.to), ['tola.ade@school.test']);
+    const token = /token=([A-Za-z0-9_-]+)&new=1/.exec(w.mail.sent[0]?.text ?? '')?.[1];
+    const tola = new Client(w.app, '10.9.20.1');
+    assert.equal((await tola.post('/api/auth/password/reset', { token, password: 'Tola-Chose-This-1' })).status, 200);
+    const inside = await tola.post('/api/auth/login', { email: 'tola.ade@school.test', password: 'Tola-Chose-This-1', remember: false });
+    assert.equal((inside.body['user'] as Json)['role'], 'teacher');
+    assert.equal((await tola.get('/api/teacher/classes')).status, 200);
+  });
+
+  it('does not invite someone who has an account, or to a school that is gone, and makes nothing', async () => {
+    assert.equal((await s.admin.client.post('/api/admin/teachers', { name: 'Amara Nwosu', email: s.amara.email })).status, 409);
+    const gone = await s.admin.client.post('/api/admin/teachers', { name: 'Never Made', email: 'never@school.test', schoolId: '00000000-0000-4000-8000-000000000000' });
+    assert.equal(gone.status, 422);
+    assert.equal(await find('teachers', 'Never Made'), undefined);
+    assert.equal((await s.admin.client.post('/api/admin/teachers', { name: 'Bad', email: 'nope' })).status, 422);
+  });
+
+  it('moves people between schools and out of them', async () => {
+    const move = (kind: string, id: string, schoolId: string | null) => s.admin.client.put(`/api/admin/${kind}/${id}/school`, { schoolId });
+    assert.equal((await move('students', s.chidi.id, s.greenfield)).status, 200);
+    assert.equal(await latest(), 'Moved student Chidi Obi to Greenfield College');
+    assert.equal((await find('students', 'Chidi'))?.['school'], 'Greenfield College');
+    assert.equal((await move('students', s.chidi.id, null)).status, 200);
+    assert.equal((await find('students', 'Chidi'))?.['school'], null);
+    assert.equal((await move('teachers', s.chidi.id, s.greenfield)).status, 404, 'a student is not a teacher');
+    assert.equal((await move('students', s.admin.id, s.greenfield)).status, 404, 'admins are never moved');
+    assert.equal((await move('students', s.chidi.id, '00000000-0000-4000-8000-000000000000')).status, 404);
+  });
+
+  it('shows the class a student chose when no other was entered', async () => {
+    await w.db.query(`UPDATE users SET level = 'ss2' WHERE id = $1`, [s.chidi.id]);
+    assert.equal((await find('students', 'Chidi'))?.['grade'], 'SS 2');
+    assert.equal((await find('students', 'Amara'))?.['grade'], 'Grade 10');
+  });
+});

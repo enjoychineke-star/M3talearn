@@ -82,7 +82,7 @@ npm run typecheck # strict TypeScript, no `any`
 | quizzes | `GET /api/quizzes/topics` · `POST /api/quizzes` · `POST /api/quizzes/:id/answer` |
 | classes | `GET/POST /api/teacher/classes` · `GET /api/teacher/classes/:id` · `PUT/DELETE /api/teacher/classes/:id` · `DELETE /api/teacher/classes/:id/students/:studentId` · `POST /api/teacher/classes/:id/code` · `GET /api/classes` · `POST /api/classes/preview` · `POST /api/classes/join` · `DELETE /api/classes/:id` |
 | classes (assignments) | `GET /api/teacher/classes/:id/topics` (what can be set) · `GET/POST /api/teacher/classes/:id/assignments` · `GET/PUT/DELETE /api/teacher/assignments/:id` (who has done it, move the due date, remove) · `GET /api/assignments` · `POST /api/assignments/:id/start` (answers like `POST /api/quizzes`). Done is worked out from finished quizzes, never stored |
-| admin (admins only) | `GET /api/admin/overview` · `schools` · `teachers` · `students` · `subscriptions` (search, filter, sort and page on the server, 20 per page) · `school-options` · `POST /api/admin/{schools\|teachers\|students}/:id/status` · `GET revenue` · `GET reports/:type?range=` · `GET/POST announcements` · `POST announcements/:id/withdraw` · `GET audit` |
+| admin (admins only) | `GET /api/admin/overview` · `POST schools` · `PUT schools/:id` · `POST teachers` (e-mails a link to choose a password) · `PUT {teachers\|students}/:id/school` · `GET schools` · `teachers` · `students` · `subscriptions` (search, filter, sort and page on the server, 20 per page) · `school-options` · `POST /api/admin/{schools\|teachers\|students}/:id/status` · `GET revenue` · `GET reports/:type?range=` · `GET/POST announcements` · `POST announcements/:id/withdraw` · `GET audit` |
 | admin (students and teachers) | `GET /api/announcements`: the banners meant for the signed-in person (everyone, their role, or their school) |
 | insights (students) | `GET /api/dashboard/overview?tz=` · `POST /api/dashboard/focus/:id?tz=` · `GET /api/analytics?tz=` |
 | curriculum (anyone signed in) | `GET /api/curriculum?subject=&level=`: subjects and topics for JSS 1 to SS 3 |
@@ -279,8 +279,8 @@ Before sending students' content to an outside AI provider, get consent (NDPR) a
 
 ### Schools, plans and money (admin)
 
-There is no sign-up flow for schools and no payment provider yet, so an operator enters them from the command line.
-The dashboard then lists, filters, suspends and reports on them.
+Admins add schools, invite teachers and move people between schools on the admin dashboard. There is no payment
+provider yet, so subscriptions are entered from the command line. It can also set up schools:
 
 ```bash
 npm run school -- create --name "Greenfield College" --city Lagos --country Nigeria --plan school --status active --seats 200
@@ -294,7 +294,7 @@ npm run school -- cancel --subscription <id>
 - **Revenue is worked out from those subscription records**, not from payments. Each month shows what was running at
   month-end (trials and past-due are not counted); the current month equals MRR; churn is the share running 30 days
   ago that has ended. Replace the inputs with Paystack/Stripe webhooks later; the dashboard does not change.
-- `BILLING_CURRENCY` (default `USD`) is the label next to amounts; amounts are stored in the smallest unit.
+- `BILLING_CURRENCY` (default `NGN`) is the label next to amounts; amounts are stored in the smallest unit.
 - **Suspending a teacher or student** ends their sessions immediately and blocks sign-in. **Suspending a school** only
   marks the school (and shows in lists and reports); it does not sign its members out. That belongs with billing.
 - Sorting by something another module owns (school, classes, students, average, subscriber) loads at most 5,000 matching

@@ -34,6 +34,7 @@ export type LoginOutcome =
 const CHALLENGE_SECONDS = 600;
 const MAX_CODE_ATTEMPTS = 5;
 const RESET_MINUTES = 30;
+const INVITE_DAYS = 7;
 const TRUST_DAYS = 30;
 const BACKUP_CODE_COUNT = 8;
 
@@ -64,6 +65,32 @@ export class AuthService {
       if (isUniqueViolation(error, 'users_email_key')) throw conflict('An account with that e-mail already exists.');
       throw error;
     }
+  }
+
+  /** Makes a teacher account nobody knows the password of, and e-mails a link to choose one. */
+  async inviteTeacher(input: { email: string; name: string }): Promise<PublicUser> {
+    const email = emailSchema.parse(input.email);
+    const name = nameSchema.parse(input.name);
+    const passwordHash = await hashPassword(randomToken());
+    try {
+      return await this.d.db.tx(async (tx) => {
+        const user = await repo.insertUser(tx, { email, name, role: 'teacher', level: null, passwordHash });
+        const link = await this.passwordLink(tx, user.id, INVITE_DAYS * 24 * 60);
+        await this.d.notifications.sendInvitation(tx, { email, name }, `${link}&new=1`, INVITE_DAYS);
+        return toPublic(user);
+      });
+    } catch (error) {
+      if (isUniqueViolation(error, 'users_email_key')) throw conflict('An account with that e-mail already exists.');
+      throw error;
+    }
+  }
+
+  /** A one-time link to choose a password. Any earlier unused link stops working. */
+  private async passwordLink(tx: Db, userId: string, minutes: number): Promise<string> {
+    const token = randomToken();
+    await tx.query('DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL', [userId]);
+    await tx.query(`INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))`, [userId, sha256(token), minutes]);
+    return `${this.d.config.publicUrl}/reset#token=${encodeURIComponent(token)}`;
   }
 
   async register(input: { name: string; email: string; password: string; level: Level }, ctx: RequestContext): Promise<LoginOutcome> {
@@ -172,11 +199,8 @@ export class AuthService {
     if (!ipGate.allowed || !mailGate.allowed) return;
     const user = await repo.userByEmail(this.d.db, email);
     if (!user || user.status !== 'active') return;
-    const token = randomToken();
     await this.d.db.tx(async (tx) => {
-      await tx.query('DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL', [user.id]);
-      await tx.query(`INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))`, [user.id, sha256(token), RESET_MINUTES]);
-      const url = `${this.d.config.publicUrl}/reset#token=${encodeURIComponent(token)}`;
+      const url = await this.passwordLink(tx, user.id, RESET_MINUTES);
       await this.d.notifications.sendPasswordReset(tx, { email: user.email, name: user.name }, url, RESET_MINUTES);
     });
   }

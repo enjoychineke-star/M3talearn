@@ -116,4 +116,15 @@ export interface Draft extends QuestionText {
 export interface DraftPage { drafts: Draft[]; page: number; pages: number; total: number }
 export interface StarterQuestion extends QuestionText { id: string; checked: boolean }
 
+export type PlanName = 'free' | 'pro' | 'school' | 'campus';
+export interface Page<T> { items: T[]; total: number; page: number; pageSize: number }
+export interface SchoolOption { id: string; name: string }
+export interface AdminOverview { currency: string; schools: { total: number; active: number }; teachers: { total: number; active: number }; students: { total: number; activeThisWeek: number }; mrrCents: number }
+export interface AdminSchool { id: string; name: string; city: string; country: string; plan: PlanName; status: 'active' | 'trial' | 'suspended'; seats: number; teachers: number; students: number; avgScore: number | null; createdAt: string }
+export interface AdminTeacher { id: string; name: string; school: string; classes: number; students: number; lastActiveDays: number; status: 'active' | 'suspended' }
+export interface AdminStudent { id: string; name: string; school: string | null; grade: string; average: number | null; lastActiveDays: number; plan: PlanName; status: 'active' | 'suspended' }
+export interface AdminSubscription { id: string; subscriber: string; type: 'school' | 'student'; plan: PlanName; seats: number; amountCents: number; status: string; renewsAt: string | null }
+export interface AdminRevenue { currency: string; months: { month: string; label: string; amountCents: number }[]; byPlan: { plan: PlanName; label: string; amountCents: number; subscribers: number }[]; mrrCents: number; arrCents: number; arpuCents: number; growthPct: number; churnPct: number; pastDueCount: number; atRiskCents: number }
+export interface AdminReport { title: string; columns: string[]; rows: (string | number)[][]; generatedAt: string }
+export interface AdminAnnouncement { id: string; title: string; body: string; audienceLabel: string; level: 'info' | 'important'; status: 'live' | 'withdrawn'; createdAt: string; createdBy: string; reach: number }
 export interface Announcement { id: string; title: string; body: string; level: 'info' | 'important' }
