@@ -80,4 +80,5 @@ const env = {
 run('api', api, ['--import', 'tsx', 'src/server.ts'], env);
 run('worker', api, ['--import', 'tsx', 'src/worker.ts'], env);
 run('web', web, [join(root, 'node_modules', 'vite', 'bin', 'vite.js')], { API_URL: 'http://localhost:3000' });
-console.log(`\nM3taLearn is starting. Open ${WEB}\nPress Ctrl+C to stop.\n`);
+const mail = process.env.SMTP_URL ? 'Emails are sent for real.' : 'Emails are NOT sent: they are printed here. To send them, run "npm run email".';
+console.log(`\nM3taLearn is starting. Open ${WEB}\n${mail}\nPress Ctrl+C to stop.\n`);

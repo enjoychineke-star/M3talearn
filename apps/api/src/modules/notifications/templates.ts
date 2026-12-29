@@ -7,6 +7,9 @@ const oneLine = (s: string): string => s.replace(/[\r\n\t]+/g, ' ').trim().slice
 /** A date as people in Lagos see it. */
 const day = (d: Date): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }).format(d);
 
+/** The time as people in Lagos see it. */
+const moment = (d: Date): string => `${day(d)}, ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' }).format(d)} (Nigerian time)`;
+
 export interface Rendered {
   readonly subject: string;
   readonly text: string;
@@ -42,6 +45,44 @@ export const templates = {
         '',
         `It works for ${data.minutes} minutes. Never give it to anyone: we will not ask you for it.`,
         'If you did not sign up, you can ignore this e-mail.',
+        '',
+        'The M3taLearn team',
+      ].join('\n'),
+    };
+  },
+
+  /** Sent once, when a new student has confirmed the address. */
+  welcome(data: { name: string; link: string }): Rendered {
+    return {
+      subject: 'Welcome to M3taLearn',
+      text: [
+        `Hi ${oneLine(data.name)},`,
+        '',
+        'Your e-mail address is confirmed and your account is ready.',
+        '',
+        'A good way to start: take a short quiz in a subject you find hard. M3taLearn then shows you what to work on next.',
+        '',
+        data.link,
+        '',
+        'The M3taLearn team',
+      ].join('\n'),
+    };
+  },
+
+  signedIn(data: { name: string; at: Date; device: string; resetLink: string }): Rendered {
+    return {
+      subject: 'New sign-in to your M3taLearn account',
+      text: [
+        `Hi ${oneLine(data.name)},`,
+        '',
+        'Someone just signed in to your M3taLearn account.',
+        '',
+        `When: ${moment(data.at)}`,
+        `Device: ${data.device}`,
+        '',
+        'If this was you, there is nothing to do. If it was not, choose a new password now. That signs everyone else out:',
+        '',
+        data.resetLink,
         '',
         'The M3taLearn team',
       ].join('\n'),

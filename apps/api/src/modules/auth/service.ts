@@ -9,6 +9,7 @@ import type { Level } from '../../platform/levels.js';
 import type { Principal, Role } from '../../platform/principal.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import type { Notifications } from '../notifications/index.js';
+import { describeDevice } from './device.js';
 import { hashPassword, spendTime, verifyPassword } from './password.js';
 import * as repo from './repo.js';
 import { emailSchema, nameSchema, newPasswordSchema } from './schemas.js';
@@ -159,12 +160,26 @@ export class AuthService {
     }
     if (!tried.code_hash.equals(this.emailCodeHash(userId, code))) throw new AppError(422, 'invalid_code', 'That code is not right. Check the latest e-mail.');
     await this.d.db.tx(async (tx) => {
-      await tx.query('UPDATE users SET email_verified_at = now() WHERE id = $1 AND email_verified_at IS NULL', [userId]);
+      // Only the request that really confirms the address gets a row back, so the welcome goes out once.
+      const user = await tx.first<repo.UserRow>('UPDATE users SET email_verified_at = now() WHERE id = $1 AND email_verified_at IS NULL RETURNING *', [userId]);
+      if (user) await this.d.notifications.sendWelcome(tx, { email: user.email, name: user.name }, `${this.d.config.publicUrl}/dashboard`);
       await tx.query('DELETE FROM email_codes WHERE user_id = $1', [userId]);
     });
   }
 
   /* ------------------------------------------------------------------ sign in */
+
+  /** A finished sign-in: starts the session and tells the owner by e-mail. */
+  private async signIn(user: repo.UserRow, remember: boolean, ctx: RequestContext): Promise<LoginOutcome> {
+    return this.d.db.tx(async (tx) => {
+      const outcome = await this.startSession(tx, toPublic(user), remember, ctx);
+      // An unconfirmed address may belong to a stranger, who should not get mail about someone else's sign-ins.
+      if (user.email_verified_at) {
+        await this.d.notifications.sendSignedIn(tx, { email: user.email, name: user.name }, { at: new Date(this.d.now()), device: describeDevice(ctx.userAgent), resetLink: `${this.d.config.publicUrl}/forgot` });
+      }
+      return outcome;
+    });
+  }
 
   async login(input: { email: string; password: string; remember: boolean }, ctx: RequestContext, trustToken: string | undefined): Promise<LoginOutcome> {
     const ipGate = await this.d.limiter.hit(`login:ip:${ctx.ip}`, 40, 600);
@@ -183,7 +198,7 @@ export class AuthService {
     await this.d.limiter.clear(failKey);
 
     if (user.mfa_enabled) {
-      if (trustToken && (await this.isTrustedDevice(user.id, trustToken))) return this.startSession(this.d.db, toPublic(user), input.remember, ctx);
+      if (trustToken && (await this.isTrustedDevice(user.id, trustToken))) return this.signIn(user, input.remember, ctx);
       const challenge = await this.d.db.first<{ id: string }>(
         `INSERT INTO mfa_challenges (user_id, remember, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3)) RETURNING id`,
         [user.id, input.remember, CHALLENGE_SECONDS],
@@ -191,7 +206,7 @@ export class AuthService {
       if (!challenge) throw new Error('challenge insert failed');
       return { kind: 'challenge', challengeId: challenge.id, expiresInSec: CHALLENGE_SECONDS };
     }
-    return this.startSession(this.d.db, toPublic(user), input.remember, ctx);
+    return this.signIn(user, input.remember, ctx);
   }
 
   async verifyTwoFactor(input: { challengeId: string; code: string; kind: 'totp' | 'backup'; trustDevice: boolean }, ctx: RequestContext): Promise<LoginOutcome> {
@@ -221,7 +236,7 @@ export class AuthService {
       throw new AppError(401, 'invalid_code', 'That code is not right.');
     }
     await this.d.db.query('DELETE FROM mfa_challenges WHERE id = $1', [input.challengeId]);
-    const outcome = await this.startSession(this.d.db, toPublic(user), claimed.remember, ctx);
+    const outcome = await this.signIn(user, claimed.remember, ctx);
     if (outcome.kind === 'session' && input.trustDevice) {
       const trust = randomToken();
       await this.d.db.query(`INSERT INTO trusted_devices (user_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(days => $3))`, [user.id, sha256(trust), TRUST_DAYS]);

@@ -18,7 +18,9 @@ Needs Node.js 22.12 or newer. No Docker, no separate database.
 Open http://localhost:5173. The first start prepares a database and takes longer. Data stays in `.pgdata/dev`.
 E-mails (password resets and the 6-digit code that confirms a new account) are printed in the terminal instead of being sent.
 
-To send them for real, put `SMTP_URL` and `MAIL_FROM` in `apps/api/.env`. From then on a new account has to enter its code
+To send them for real, run `npm run email`. It asks for a mail account (for Gmail, an
+[app password](https://myaccount.google.com/apppasswords), not your normal one), sends you a test message and only then saves
+`SMTP_URL` and `MAIL_FROM` in `apps/api/.env`. Restart `npm run dev` afterwards. From then on a new account has to enter its code
 before it can use anything. Without `SMTP_URL`, that step can be skipped.
 
 The tutor answers from the built-in syllabus notes until it has a key. To let it answer anything, put `TUTOR_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` in

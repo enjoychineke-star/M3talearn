@@ -93,7 +93,7 @@ npm run typecheck # strict TypeScript, no `any`
 | flashcards (students) | `GET/POST /api/flashcards/decks` · `GET/PUT/DELETE /api/flashcards/decks/:id` · `POST /api/flashcards/decks/:id/cards` · `PUT/DELETE /api/flashcards/cards/:id` · `POST /api/flashcards/generate` (cards from a note) · `GET /api/flashcards/decks/:id/study?limit=` · `POST /api/flashcards/cards/:id/review` |
 | payments (students and teachers) | `GET /api/access` · `GET /api/plan` · `POST /api/payments/checkout` · `POST /api/payments/:reference/confirm` (public) · `POST /api/payments/paystack` (Paystack's signed messages) · `GET /api/admin/payments` · `POST /api/admin/payments/:id/check` |
 | community (students and teachers) | `GET /api/community` · `POST agree` · `GET/POST posts` · `GET posts/:id` · `POST posts/:id/{answers\|save\|take}` · `POST answers/:id/accept` · `GET challengeable` · `POST {helpful\|report\|block\|delete}` · `GET blocks` · `DELETE blocks/:key` · `GET /api/admin/community` · `POST /api/admin/community/review` · `POST /api/admin/community/unmute/:id` |
-| notifications | no HTTP; password-reset, password-changed and two-factor e-mails through the job queue |
+| notifications | no HTTP; sign-up code, welcome, sign-in, password-reset, password-changed, two-factor, invitation, payment and safety e-mails through the job queue |
 
 These match the contracts documented in the frontend (`app.js`, `quiz.js`, `classes-api.js`).
 

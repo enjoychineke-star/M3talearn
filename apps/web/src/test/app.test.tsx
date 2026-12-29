@@ -26,6 +26,16 @@ describe('signing in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await screen.findByRole('heading', { name: /Ada$/ });
   });
+  it('says the reset link is on its way only when email can be sent', async () => {
+    for (const [sending, heading] of [[true, 'Check your inbox'], [false, 'Email is not set up yet']] as const) {
+      open('/forgot', { 'GET /api/me': OUT, 'POST /api/auth/password/forgot': [202, { status: 'accepted', sending }] });
+      await screen.findByRole('heading', { name: 'Reset your password' });
+      type('Email', ADA.email);
+      fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+      await screen.findByRole('heading', { name: heading });
+      cleanup();
+    }
+  });
   it('creates an account without asking for a class', async () => {
     const sent = open('/signup', { 'GET /api/me': OUT, 'POST /api/auth/register': [201, { status: 'authenticated', user: ADA }], 'GET /api/dashboard/overview': [200, DASH] });
     await screen.findByRole('heading', { name: 'Create your account' });

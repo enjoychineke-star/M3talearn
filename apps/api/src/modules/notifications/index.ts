@@ -18,6 +18,8 @@ export interface Notifications {
   sendPasswordReset(db: Db, to: { email: string; name: string }, resetUrl: string, minutes: number): Promise<void>;
   /** The code that shows an address belongs to the person signing up. */
   sendEmailCode(db: Db, to: { email: string; name: string }, code: string, minutes: number): Promise<void>;
+  sendWelcome(db: Db, to: { email: string; name: string }, link: string): Promise<void>;
+  sendSignedIn(db: Db, to: { email: string; name: string }, signIn: { at: Date; device: string; resetLink: string }): Promise<void>;
   /** For an account someone else made: a link to choose the first password. */
   sendInvitation(db: Db, to: { email: string; name: string }, link: string, days: number): Promise<void>;
   sendPasswordChanged(db: Db, to: { email: string; name: string }): Promise<void>;
@@ -48,6 +50,12 @@ export function createNotifications(deps: { config: Config; log: Logger; mail?: 
     },
     async sendEmailCode(db, to, code, minutes) {
       await queue(db, to.email, templates.emailCode({ name: to.name, code, minutes }));
+    },
+    async sendWelcome(db, to, link) {
+      await queue(db, to.email, templates.welcome({ name: to.name, link }));
+    },
+    async sendSignedIn(db, to, signIn) {
+      await queue(db, to.email, templates.signedIn({ name: to.name, ...signIn }));
     },
     async sendInvitation(db, to, link, days) {
       await queue(db, to.email, templates.invitation({ name: to.name, link, days }));

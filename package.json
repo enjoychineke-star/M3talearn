@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "account": "node scripts/account.mjs",
+    "email": "node scripts/email.mjs",
     "build": "npm run build -w @m3ta/web -w @m3ta/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test -w @m3ta/web -w @m3ta/api"

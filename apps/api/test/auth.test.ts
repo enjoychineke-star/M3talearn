@@ -264,8 +264,11 @@ describe('password reset', () => {
     await w.runner.drain();
     w.mail.sent.length = 0;
     const c = new Client(w.app, '10.9.9.1');
-    assert.equal((await c.post('/api/auth/password/forgot', { email: 'ghost@school.test' })).status, 202);
-    assert.equal((await c.post('/api/auth/password/forgot', { email })).status, 202);
+    const ghost = await c.post('/api/auth/password/forgot', { email: 'ghost@school.test' });
+    const real = await c.post('/api/auth/password/forgot', { email });
+    assert.deepEqual([ghost.status, real.status], [202, 202]);
+    assert.deepEqual(ghost.body, real.body, 'the answer does not give away who has an account');
+    assert.equal(real.body['sending'], false, 'no mail server is set, so the page must not promise an e-mail');
     await w.runner.drain();
     assert.equal(w.mail.sent.length, 1, 'only the real account got a message');
     const mail = w.mail.sent[0];

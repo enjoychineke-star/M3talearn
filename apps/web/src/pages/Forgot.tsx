@@ -15,6 +15,7 @@ export function Forgot() {
   const [alert, setAlert] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [sending, setSending] = useState(true);
   const [wait, setWait] = useState(0);
 
   useEffect(() => {
@@ -27,7 +28,8 @@ export function Forgot() {
     setBusy(true);
     setAlert(null);
     try {
-      await api('POST', '/auth/password/forgot', { email: address });
+      const answer = await api<{ sending?: boolean }>('POST', '/auth/password/forgot', { email: address });
+      setSending(answer.sending !== false);
       setSentTo(address);
       setWait(RESEND_SECONDS);
     } catch (problem) {
@@ -47,8 +49,10 @@ export function Forgot() {
       <Panel key="sent">
         <div className="status-ico status-ico--mail" aria-hidden="true"><Icon name="i-mail" /></div>
         <header className="panel__head">
-          <h1 tabIndex={-1}>Check your inbox</h1>
-          <p>If an account exists for <strong>{sentTo}</strong>, a reset link is on its way. It expires in 30 minutes.</p>
+          <h1 tabIndex={-1}>{sending ? 'Check your inbox' : 'Email is not set up yet'}</h1>
+          {sending
+            ? <p>If an account exists for <strong>{sentTo}</strong>, a reset link is on its way. It expires in 30 minutes. Check your spam folder if you can't see it.</p>
+            : <p>This copy of M3taLearn can't send email yet. If an account exists for <strong>{sentTo}</strong>, its reset link is printed in the terminal where M3taLearn is running. To send real emails, run <code>npm run email</code> there.</p>}
         </header>
         <Alert>{alert}</Alert>
         <button type="button" className="btn btn--secondary btn--block" disabled={busy || wait > 0} onClick={() => void send(sentTo)}>

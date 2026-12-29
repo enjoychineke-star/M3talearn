@@ -47,7 +47,7 @@ export function VerifyEmail({ onSkip }: { onSkip: (() => void) | null }) {
     try {
       await api('POST', '/auth/email/resend');
       setWait(WAIT_SECONDS);
-      toast('We sent a new code.');
+      toast(user.emailRequired === false ? 'A new code is in the terminal.' : 'We sent a new code.');
     } catch (error) {
       if (error instanceof ApiError && error.retryAfterSec > 0) setWait(error.retryAfterSec);
       setAlert(messageOf(error));
@@ -59,7 +59,9 @@ export function VerifyEmail({ onSkip }: { onSkip: (() => void) | null }) {
       <div className="status-ico status-ico--mail" aria-hidden="true"><Icon name="i-mail" /></div>
       <header className="panel__head">
         <h1 tabIndex={-1}>Confirm your email</h1>
-        <p>We sent a 6-digit code to <strong>{user.email}</strong>. It works for 30 minutes. Check your spam folder if you can't see it.</p>
+        {user.emailRequired === false
+          ? <p>This copy of M3taLearn can't send email yet. The 6-digit code for <strong>{user.email}</strong> is printed in the terminal where M3taLearn is running.</p>
+          : <p>We sent a 6-digit code to <strong>{user.email}</strong>. It works for 30 minutes. Check your spam folder if you can't see it.</p>}
       </header>
       <Alert>{alert}</Alert>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void verify(digits.join('')); }} noValidate>

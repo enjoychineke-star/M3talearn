@@ -56,10 +56,11 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { service: AuthSe
     return reply.code(204).send();
   });
 
+  // `sending` is false only while developing with no mail server. It says nothing about whether the account exists.
   app.post('/api/auth/password/forgot', async (request, reply) => {
     const body = parse(forgotBody, request.body);
     await service.forgotPassword(body.email, contextOf(request));
-    return reply.code(202).send({ status: 'accepted' });
+    return reply.code(202).send({ status: 'accepted', sending: service.emailRequired || config.env === 'production' });
   });
 
   app.post('/api/auth/password/reset', async (request, reply) => {
