@@ -214,6 +214,26 @@ export class FlashcardsService {
     return { deck: (await this.deckViews(userId, [row]))[0] as DeckView, cards: cards.map(cardView) };
   }
 
+  async read(userId: string, id: string): Promise<{ title: string; cards: Array<{ front: string; back: string }> }> {
+    const { deck, cards } = await this.deck(userId, id);
+    return { title: deck.title, cards: cards.map(({ front, back }) => ({ front, back })) };
+  }
+
+  async add(userId: string, deck: { title: string; cards: ReadonlyArray<{ front: string; back: string }> }): Promise<{ id: string }> {
+    await this.throttleWrites(userId);
+    const at = this.deps.now();
+    return this.deps.db.tx(async (tx) => {
+      await this.lockUser(tx, userId);
+      await this.assertRoomForDeck(tx, userId);
+      const made = await tx.first<{ id: string }>('INSERT INTO flashcard_decks (user_id, title, created_at, updated_at) VALUES ($1, $2, $3, $3) RETURNING id', [userId, deck.title, at]);
+      if (!made) throw new Error('deck insert failed');
+      for (const card of deck.cards.slice(0, MAX_CARDS_PER_DECK)) {
+        await tx.query(`INSERT INTO flashcards (deck_id, user_id, front, back, origin, front_key, created_at) VALUES ($1, $2, $3, $4, 'you', $5, $6) ON CONFLICT DO NOTHING`, [made.id, userId, card.front, card.back, frontKey(card.front), at]);
+      }
+      return made;
+    });
+  }
+
   async createDeck(userId: string, title: string): Promise<DeckView> {
     await this.throttleWrites(userId);
     const at = this.deps.now();

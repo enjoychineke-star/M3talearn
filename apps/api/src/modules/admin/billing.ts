@@ -135,3 +135,46 @@ export async function cancelSubscription(deps: AdminDeps, id: string): Promise<v
   const row = await deps.db.first<{ id: string }>(`UPDATE subscriptions SET status = 'canceled', canceled_at = $2, renews_at = NULL WHERE id = $1 AND status <> 'canceled' RETURNING id`, [id, deps.now()]);
   if (!row) throw notFound('No live subscription with that id.');
 }
+
+/** A plan an operator entered that is running now, or null. */
+export async function manualPlan(deps: AdminDeps, type: 'school' | 'student', id: string): Promise<{ seats: number; until: Date | null } | null> {
+  const row = await deps.db.first<{ seats: number; renews_at: Date | null }>(
+    `SELECT seats, renews_at FROM subscriptions
+      WHERE subscriber_type = $1 AND subscriber_id = $2 AND source = 'manual' AND status IN ('active', 'trialing') AND (renews_at IS NULL OR renews_at > $3)`,
+    [type, id, deps.now()],
+  );
+  return row ? { seats: row.seats, until: row.renews_at } : null;
+}
+
+export interface OnlinePlan {
+  readonly type: 'school' | 'student';
+  readonly id: string;
+  /** What is running now, or null when nothing paid is. */
+  readonly now: { readonly seats: number; readonly amountCents: number; readonly until: Date } | null;
+}
+
+/** Makes the subscription record (and so the revenue pages) match what was bought online. Safe to repeat. */
+export async function recordOnlinePlan(deps: AdminDeps, { type, id, now }: OnlinePlan): Promise<void> {
+  const at = deps.now();
+  if (!now) {
+    await deps.db.query(
+      `UPDATE subscriptions SET status = 'canceled', canceled_at = $3, renews_at = NULL WHERE subscriber_type = $1 AND subscriber_id = $2 AND source = 'online' AND status <> 'canceled'`,
+      [type, id, at],
+    );
+    return;
+  }
+  // A plan an operator entered but that has run out makes way for the paid one.
+  await deps.db.query(
+    `UPDATE subscriptions SET status = 'canceled', canceled_at = $3, renews_at = NULL
+      WHERE subscriber_type = $1 AND subscriber_id = $2 AND source = 'manual' AND status <> 'canceled' AND (status = 'past_due' OR renews_at <= $3)`,
+    [type, id, at],
+  );
+  await deps.db.query(
+    `INSERT INTO subscriptions (subscriber_type, subscriber_id, plan, seats, amount_cents, status, started_at, renews_at, source)
+     VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, 'online')
+     ON CONFLICT (subscriber_type, subscriber_id) WHERE status <> 'canceled'
+     DO UPDATE SET seats = EXCLUDED.seats, amount_cents = EXCLUDED.amount_cents, status = 'active', renews_at = EXCLUDED.renews_at WHERE subscriptions.source = 'online'`,
+    [type, id, type === 'school' ? 'school' : 'pro', now.seats, now.amountCents, at, now.until],
+  );
+  if (type === 'school') await deps.db.query(`UPDATE schools SET plan = CASE plan WHEN 'free' THEN 'school' ELSE plan END, seats = $2, status = CASE status WHEN 'trial' THEN 'active' ELSE status END WHERE id = $1`, [id, now.seats]);
+}

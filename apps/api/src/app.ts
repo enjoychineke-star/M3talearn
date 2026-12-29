@@ -8,14 +8,17 @@ import { createExams } from './modules/exams/index.js';
 import { createFlashcards, type CardWriter } from './modules/flashcards/index.js';
 import { createNotes, type NotesApi } from './modules/notes/index.js';
 import { createClasses } from './modules/classes/index.js';
+import { createCommunity } from './modules/community/index.js';
 import { createCurriculum } from './modules/curriculum/index.js';
 import { createGuidance } from './modules/guidance/index.js';
 import { createInsights } from './modules/insights/index.js';
+import { createPayments, type PaymentGateway } from './modules/payments/index.js';
 import { createPlanner } from './modules/planner/index.js';
 import { createTutor } from './modules/tutor/index.js';
 import type { TutorModel } from './modules/tutor/index.js';
 import { createNotifications, type MailTransport } from './modules/notifications/index.js';
 import { createQuizzes } from './modules/quizzes/index.js';
+import { PAID_ROUTES } from './paid-routes.js';
 import type { Config } from './platform/config.js';
 import type { Database } from './platform/db.js';
 import { serveFrontend } from './platform/frontend.js';
@@ -39,7 +42,7 @@ export interface Platform {
   readonly loadQuestionBank: () => Promise<{ questions: number; changed: boolean }>;
 }
 
-export async function buildApp(deps: { config: Config; db: Database; mail?: MailTransport; now?: () => number; tutorModel?: TutorModel; questionWriter?: QuestionWriter; cardWriter?: CardWriter }): Promise<Platform> {
+export async function buildApp(deps: { config: Config; db: Database; mail?: MailTransport; now?: () => number; tutorModel?: TutorModel; questionWriter?: QuestionWriter; cardWriter?: CardWriter; paymentGateway?: PaymentGateway }): Promise<Platform> {
   const { config, db } = deps;
   const app = Fastify({
     logger: config.logLevel === 'silent' ? false : { level: config.logLevel, redact: ['req.headers.cookie', 'req.headers.authorization'] },
@@ -72,6 +75,16 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
   const flashcards = createFlashcards({ db, limiter, guard: auth.guard, notes: notes.api, quizzes: quizzes.api, curriculum: curriculum.api, guidance: guidance.api, config: config.flashcards, provider: config.tutor, log, ...(deps.cardWriter ? { writer: deps.cardWriter } : {}), ...(clock ? { now: clock } : {}) });
   const admin = createAdmin({ db, config, guard: auth.guard, auth: auth.api, classes: classes.api, quizzes: quizzes.api, ...(deps.now ? { now: () => new Date(deps.now?.() ?? Date.now()) } : {}) });
 
+  const payments = createPayments({ db, config, limiter, guard: auth.guard, auth: auth.api, admin: admin.api, notifications: notifications.api, log, ...(deps.paymentGateway ? { gateway: deps.paymentGateway } : {}), ...(clock ? { now: clock } : {}) });
+
+  const community = createCommunity({ db, limiter, guard: auth.guard, auth: auth.api, admin: admin.api, notes: notes.api, flashcards: flashcards.api, quizzes: quizzes.api, curriculum: curriculum.api, notifications: notifications.api, publicUrl: config.publicUrl, ...(clock ? { now: clock } : {}) });
+
+  // Who may use what needs a plan is decided here, once, for every module. Anyone a route's own guard will refuse is left to it.
+  app.addHook('preHandler', async (request) => {
+    const who = request.principal;
+    if (who?.role === 'student' && PAID_ROUTES.has(`${request.method} ${request.routeOptions.url ?? ''}`) && (who.emailVerified || !config.smtpUrl)) await payments.api.requireAccess(who);
+  });
+
   auth.registerRoutes(app);
   curriculum.registerRoutes(app);
   quizzes.registerRoutes(app);
@@ -85,6 +98,8 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
   notes.registerRoutes(app);
   flashcards.registerRoutes(app);
   insights.registerRoutes(app);
+  payments.registerRoutes(app);
+  community.registerRoutes(app);
 
   app.get('/api/health', async () => ({ status: 'ok' }));
 
@@ -98,6 +113,8 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
     tutor.registerWorker(runner);
     authoring.registerWorker(runner);
     flashcards.registerWorker(runner);
+    payments.registerWorker(runner);
+    community.registerWorker(runner);
     runner.every('platform.rate-limit-purge', 60 * 60_000, async () => void (await limiter.purge()));
     runner.every('platform.jobs-purge', 6 * 60 * 60_000, async ({ db: jobsDb }) => void (await purgeFinishedJobs(jobsDb)));
   };

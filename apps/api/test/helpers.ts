@@ -3,6 +3,7 @@ import pg from 'pg';
 import { buildApp, type Platform } from '../src/app.js';
 import type { QuestionWriter } from '../src/modules/authoring/index.js';
 import type { CardWriter } from '../src/modules/flashcards/index.js';
+import type { PaymentGateway } from '../src/modules/payments/index.js';
 import type { TutorModel } from '../src/modules/tutor/index.js';
 import { MemoryMail } from '../src/modules/notifications/index.js';
 import { loadConfig, type Config } from '../src/platform/config.js';
@@ -49,13 +50,13 @@ export interface TestWorld {
   close(): Promise<void>;
 }
 
-export async function startWorld(overrides: NodeJS.ProcessEnv = {}, options: { tutorModel?: TutorModel; questionWriter?: QuestionWriter; cardWriter?: CardWriter } = {}): Promise<TestWorld> {
+export async function startWorld(overrides: NodeJS.ProcessEnv = {}, options: { tutorModel?: TutorModel; questionWriter?: QuestionWriter; cardWriter?: CardWriter; paymentGateway?: PaymentGateway } = {}): Promise<TestWorld> {
   await freshDatabase();
   const config = testConfig(overrides);
   const db = createDatabase(config.databaseUrl, { max: 8 });
   const mail = new MemoryMail();
   let now: number | undefined;
-  const platform = await buildApp({ config, db, mail, now: () => now ?? Date.now(), ...(options.tutorModel ? { tutorModel: options.tutorModel } : {}), ...(options.questionWriter ? { questionWriter: options.questionWriter } : {}), ...(options.cardWriter ? { cardWriter: options.cardWriter } : {}) });
+  const platform = await buildApp({ config, db, mail, now: () => now ?? Date.now(), ...(options.tutorModel ? { tutorModel: options.tutorModel } : {}), ...(options.questionWriter ? { questionWriter: options.questionWriter } : {}), ...(options.cardWriter ? { cardWriter: options.cardWriter } : {}), ...(options.paymentGateway ? { paymentGateway: options.paymentGateway } : {}) });
   const runner = new JobRunner(db, platform.app.log);
   platform.registerWorker(runner);
   await platform.app.ready();

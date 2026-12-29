@@ -23,7 +23,20 @@ export type { CardRequest, CardResult, CardWriter } from './writer.js';
  * are read through the notes module's interface. Without an AI provider a basic writer builds cards from the note's
  * own sentences, so the feature always works.
  */
+export interface PlainDeck {
+  readonly title: string;
+  readonly cards: ReadonlyArray<{ readonly front: string; readonly back: string }>;
+}
+
+export interface FlashcardsApi {
+  /** One of this student's decks, without their study history (404 for anyone else's). */
+  read(userId: string, deckId: string): Promise<PlainDeck>;
+  /** Adds a new deck with these cards to this student's own. */
+  add(userId: string, deck: PlainDeck): Promise<{ id: string }>;
+}
+
 export interface FlashcardsModule {
+  readonly api: FlashcardsApi;
   registerRoutes(app: FastifyInstance): void;
   registerWorker(registry: WorkerRegistry): void;
 }
@@ -65,6 +78,7 @@ export function createFlashcards(deps: {
     ...(deps.breaker ? { breaker: deps.breaker } : {}),
   });
   return {
+    api: { read: (userId, id) => service.read(userId, id), add: (userId, deck) => service.add(userId, deck) },
     registerRoutes(app) {
       const student = { preHandler: deps.guard('student') };
       const user = (request: Parameters<typeof principalOf>[0]): string => principalOf(request).userId;

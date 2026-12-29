@@ -1,3 +1,4 @@
+import { UUID_RE } from '../../platform/crypto.js';
 import type { Db } from '../../platform/db.js';
 import type { Level } from '../../platform/levels.js';
 import type { Role } from '../../platform/principal.js';
@@ -57,3 +58,16 @@ export const sessionByHash = (db: Db, tokenHash: Buffer) =>
 export const touchSession = (db: Db, id: string) => db.query(`UPDATE sessions SET last_seen_at = now() WHERE id = $1`, [id]);
 export const deleteSessionByHash = (db: Db, tokenHash: Buffer) => db.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash]);
 export const deleteSessionsOfUser = (db: Db, userId: string) => db.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
+
+const validIds = (ids: readonly string[]): string[] => [...new Set(ids)].filter((id) => UUID_RE.test(id));
+
+export async function profiles(db: Db, ids: readonly string[]): Promise<Map<string, { name: string; role: Role; level: Level | null }>> {
+  const unique = validIds(ids);
+  if (unique.length === 0) return new Map();
+  const rows = await db.query<{ id: string; name: string; role: Role; level: Level | null }>('SELECT id, name, role, level FROM users WHERE id = ANY($1::uuid[])', [unique]);
+  return new Map(rows.map(({ id, ...profile }) => [id, profile]));
+}
+
+export async function contact(db: Db, id: string): Promise<{ name: string; email: string } | null> {
+  return UUID_RE.test(id) ? ((await db.first<{ name: string; email: string }>('SELECT name, email FROM users WHERE id = $1', [id])) ?? null) : null;
+}

@@ -35,6 +35,25 @@ loaded when the server starts. Course and stream rules are in `apps/api/src/modu
 for this project, not copied from past papers, and needs a check by teachers and against the current JAMB brochure before launch.
 Teachers can confirm or withdraw questions on the Question bank page.
 
+## Selling plans
+
+Everything is free until `PAYSTACK_SECRET_KEY` is set in `apps/api/.env`. Then each student gets 14 free days, counted from
+the first time they open the app, and after that some things need a plan (`apps/api/src/paid-routes.ts` is the list). Prices are
+`PRICE_STUDENT_NAIRA` and `PRICE_SCHOOL_SEAT_NAIRA`, for 30 days. Nobody is charged again by itself.
+
+1. Make a business account at Paystack. Start with its **test** secret key (`sk_test_...`): no real money moves.
+2. Once the site is online, set the webhook address in Paystack's settings to `https://your-domain/api/payments/paystack`.
+   Payments are found without it too, just some minutes later.
+3. Swap in the live key (`sk_live_...`) when Paystack has approved the business.
+
+To refund someone, do it in Paystack. Their plan then ends by itself, or at once with **Check** on the admin Payments tab.
+
+## The community
+
+Students see each other's first name and class, never more, and there are no private messages. Phone numbers, links and abuse are
+refused, but no filter catches everything: **an admin must look at the Community tab every day.** Text that may mean a child is in
+danger is held back and admins are e-mailed, so `SMTP_URL` must work before launch.
+
 ## Make a teacher account
 
 The website only makes student accounts. While `npm run dev` is running, open a second terminal and run:

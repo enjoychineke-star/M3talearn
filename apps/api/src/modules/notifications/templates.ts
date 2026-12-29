@@ -4,6 +4,9 @@
  */
 const oneLine = (s: string): string => s.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
 
+/** A date as people in Lagos see it. */
+const day = (d: Date): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }).format(d);
+
 export interface Rendered {
   readonly subject: string;
   readonly text: string;
@@ -71,6 +74,57 @@ export const templates = {
         '',
         'The password on your M3taLearn account was just changed, and you were signed out everywhere.',
         'If this was not you, reset your password straight away and contact support.',
+        '',
+        'The M3taLearn team',
+      ].join('\n'),
+    };
+  },
+
+  paymentReceived(data: { name: string; amount: string; reference: string; from: Date; until: Date; students: number | null }): Rendered {
+    return {
+      subject: 'We received your M3taLearn payment',
+      text: [
+        `Hi ${oneLine(data.name)},`,
+        '',
+        `Thank you. We received ${data.amount}.`,
+        '',
+        data.students === null ? 'Plan: Student' : `Plan: School, ${data.students} ${data.students === 1 ? 'student' : 'students'}`,
+        `From ${day(data.from)} until ${day(data.until)}`,
+        `Reference: ${data.reference}`,
+        '',
+        'You will not be charged again by itself. We will write to you before it ends.',
+        '',
+        'The M3taLearn team',
+      ].join('\n'),
+    };
+  },
+
+  planEnding(data: { name: string; ends: Date; link: string }): Rendered {
+    return {
+      subject: 'Your M3taLearn plan ends soon',
+      text: [
+        `Hi ${oneLine(data.name)},`,
+        '',
+        `Your plan ends on ${day(data.ends)}. To carry on without a break, pay for another month here:`,
+        '',
+        data.link,
+        '',
+        'If you pay early, the new month starts when this one ends. Notes, flashcards and results stay yours either way.',
+        '',
+        'The M3taLearn team',
+      ].join('\n'),
+    };
+  },
+
+  safetyAlert(data: { name: string; link: string }): Rendered {
+    return {
+      subject: 'Urgent: check the M3taLearn community',
+      text: [
+        `Hi ${oneLine(data.name)},`,
+        '',
+        'Something in the community may mean that a student is in danger. It is hidden until you decide. Please look at it now:',
+        '',
+        data.link,
         '',
         'The M3taLearn team',
       ].join('\n'),

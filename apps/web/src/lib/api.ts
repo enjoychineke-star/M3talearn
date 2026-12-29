@@ -23,6 +23,15 @@ export const whenSignedOut = (run: () => void): void => {
   onSignedOut = run;
 };
 
+let onPlanNeeded: () => void = () => undefined;
+/** Called when something needs a plan this student does not have. Returns a way to stop listening. */
+export const whenPlanNeeded = (run: () => void): (() => void) => {
+  onPlanNeeded = run;
+  return () => {
+    if (onPlanNeeded === run) onPlanNeeded = () => undefined;
+  };
+};
+
 /** Turns an error response into an ApiError, and reports an ended session. */
 export async function readError(response: Response): Promise<ApiError> {
   let error: { code?: unknown; message?: unknown; fields?: unknown } = {};
@@ -33,6 +42,7 @@ export async function readError(response: Response): Promise<ApiError> {
   }
   const code = typeof error.code === 'string' ? error.code : 'internal';
   if (response.status === 401 && code === 'unauthorized') onSignedOut();
+  if (code === 'plan_required') onPlanNeeded();
   return new ApiError(
     code,
     typeof error.message === 'string' ? error.message : BROKEN,

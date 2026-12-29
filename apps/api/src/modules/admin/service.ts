@@ -1,12 +1,13 @@
 import { UUID_RE } from '../../platform/crypto.js';
+import type { Db } from '../../platform/db.js';
 import { notFound, validation } from '../../platform/errors.js';
 import type { Principal } from '../../platform/principal.js';
 import { publishAnnouncement, listAnnouncements, withdrawAnnouncement, noticesFor } from './announcements.js';
-import { cancelSubscription, createSubscription, listSubscriptions } from './billing.js';
+import { cancelSubscription, createSubscription, listSubscriptions, manualPlan, recordOnlinePlan, type OnlinePlan } from './billing.js';
 import { listStudents, listTeachers } from './people.js';
 import { buildReport, rangeLabel } from './reports.js';
 import { mrrCents, revenue } from './revenue.js';
-import { assignMember, createSchool, findSchool, listSchools, schoolOptions, updateSchool } from './schools.js';
+import { assignMember, createSchool, findSchool, listSchools, membership, schoolOptions, updateSchool } from './schools.js';
 import type { AnnouncementInput, InviteInput, ListQuery, ReportRange, ReportType, SchoolInput } from './schemas.js';
 import { audit, DAY_MS, type AdminDeps } from './shared.js';
 
@@ -122,6 +123,9 @@ export class AdminService {
     return { entries: rows.map((r) => ({ id: String(r.id), at: r.at.toISOString(), actor: r.actor_name, action: r.action })) };
   }
 
+  membership(userId: string) { return membership(this.deps.db, userId); }
+  manualPlan(type: 'school' | 'student', id: string) { return manualPlan(this.deps, type, id); }
+  recordOnlinePlan(db: Db, input: OnlinePlan) { return recordOnlinePlan({ ...this.deps, db }, input); }
   findSchool(nameOrId: string) { return findSchool(this.deps, nameOrId); }
   createSchool(input: Parameters<typeof createSchool>[1]) { return createSchool(this.deps, input); }
   assignMember(input: Parameters<typeof assignMember>[1]) { return assignMember(this.deps, input); }

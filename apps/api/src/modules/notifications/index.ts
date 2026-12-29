@@ -22,6 +22,11 @@ export interface Notifications {
   sendInvitation(db: Db, to: { email: string; name: string }, link: string, days: number): Promise<void>;
   sendPasswordChanged(db: Db, to: { email: string; name: string }): Promise<void>;
   sendTwoFactorChanged(db: Db, to: { email: string; name: string }, enabled: boolean): Promise<void>;
+  /** `students` is null for a student's own plan. */
+  sendPaymentReceived(db: Db, to: { email: string; name: string }, payment: { amount: string; reference: string; from: Date; until: Date; students: number | null }): Promise<void>;
+  sendPlanEnding(db: Db, to: { email: string; name: string }, ends: Date, link: string): Promise<void>;
+  /** For admins: something in the community may mean a child is in danger. Says nothing about who or what. */
+  sendSafetyAlert(db: Db, to: { email: string; name: string }, link: string): Promise<void>;
 }
 
 const EMAIL_JOB = 'email.send';
@@ -52,6 +57,15 @@ export function createNotifications(deps: { config: Config; log: Logger; mail?: 
     },
     async sendTwoFactorChanged(db, to, enabled) {
       await queue(db, to.email, templates.twoFactorChanged({ name: to.name, enabled }));
+    },
+    async sendPaymentReceived(db, to, payment) {
+      await queue(db, to.email, templates.paymentReceived({ name: to.name, ...payment }));
+    },
+    async sendPlanEnding(db, to, ends, link) {
+      await queue(db, to.email, templates.planEnding({ name: to.name, ends, link }));
+    },
+    async sendSafetyAlert(db, to, link) {
+      await queue(db, to.email, templates.safetyAlert({ name: to.name, link }));
     },
   };
 

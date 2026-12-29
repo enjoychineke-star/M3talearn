@@ -25,6 +25,12 @@ export type { AccountCounts, AccountState, DirectoryEntry, DirectoryQuery, Direc
 export interface AuthApi {
   /** Display names for user ids. Unknown ids are left out of the map. */
   userNames(ids: readonly string[]): Promise<Map<string, string>>;
+  /** Name, class and role for user ids. Unknown ids are left out. */
+  profiles(ids: readonly string[]): Promise<Map<string, Profile>>;
+  /** Where to write to someone. Only for sending that person an e-mail or a payment receipt; never show it to others. */
+  contact(id: string): Promise<{ name: string; email: string } | null>;
+  /** Where to write to the admins about something urgent. */
+  adminContacts(): Promise<Array<{ name: string; email: string }>>;
   /** Creates an account with any role (CLI, and later the admin module). Sign-up on the web only makes students. */
   createUser(input: { email: string; name: string; role: Role; password: string; level?: Level | null }): Promise<PublicUser>;
   /** Makes a teacher account and e-mails them a link to choose their password. */
@@ -37,6 +43,12 @@ export interface AuthApi {
   counts(role: DirectoryRole, since: Date): Promise<AccountCounts>;
   /** Suspends or re-activates a teacher or student (null when there is no such one). Suspending ends their sessions at once. */
   setStatus(id: string, role: DirectoryRole, status: AccountState): Promise<{ id: string; name: string; status: AccountState } | null>;
+}
+
+export interface Profile {
+  readonly name: string;
+  readonly role: Role;
+  readonly level: Level | null;
 }
 
 export interface AuthModule {
@@ -64,6 +76,9 @@ export function createAuth(deps: { config: Config; db: Db; limiter: RateLimiter;
   return {
     api: {
       userNames: (ids) => service.userNames(ids),
+      profiles: (ids) => repo.profiles(deps.db, ids),
+      contact: (id) => repo.contact(deps.db, id),
+      adminContacts: () => deps.db.query<{ name: string; email: string }>(`SELECT name, email FROM users WHERE role = 'admin' AND status = 'active' ORDER BY created_at LIMIT 10`),
       createUser: (input) => service.createUser(input),
       inviteTeacher: (input) => service.inviteTeacher(input),
       findByEmail: async (email) => {

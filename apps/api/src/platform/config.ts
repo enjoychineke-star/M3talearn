@@ -32,6 +32,9 @@ const schema = z.object({
   FLASHCARDS_USER_DAILY_TOKENS: z.coerce.number().int().min(1000).max(10_000_000).default(60_000),
   FLASHCARDS_GLOBAL_DAILY_TOKENS: z.coerce.number().int().min(1000).max(1_000_000_000).default(1_000_000),
   FLASHCARDS_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(500).max(8000).default(3000),
+  PAYSTACK_SECRET_KEY: z.string().optional(),
+  PRICE_STUDENT_NAIRA: z.coerce.number().int().min(100).max(1_000_000).default(3500),
+  PRICE_SCHOOL_SEAT_NAIRA: z.coerce.number().int().min(100).max(1_000_000).default(2000),
   SESSION_DAYS: z.coerce.number().int().min(1).max(90).default(7),
   SESSION_DAYS_REMEMBER: z.coerce.number().int().min(1).max(365).default(30),
 });
@@ -75,6 +78,16 @@ export interface FlashcardsConfig {
   readonly maxOutputTokens: number;
 }
 
+/** Taking money through Paystack. Without a key nothing is sold and nothing is locked. */
+export interface PaymentsConfig {
+  readonly secretKey: string | undefined;
+  /** A test key: Paystack accepts its test cards and no money moves. */
+  readonly testMode: boolean;
+  /** What one month costs, in kobo. */
+  readonly studentKobo: number;
+  readonly seatKobo: number;
+}
+
 export interface Config {
   readonly env: 'development' | 'test' | 'production';
   readonly port: number;
@@ -92,6 +105,7 @@ export interface Config {
   readonly tutor: TutorConfig;
   readonly authoring: AuthoringConfig;
   readonly flashcards: FlashcardsConfig;
+  readonly payments: PaymentsConfig;
   readonly sessionDays: number;
   readonly sessionDaysRemember: number;
   /** Cookies are Secure everywhere except local development and tests. */
@@ -113,7 +127,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   for (const origin of origins) {
     if (!/^https?:\/\/[^/\s]+$/.test(origin)) throw new Error(`ALLOWED_ORIGINS has a bad entry: ${origin} (use scheme://host[:port], no path)`);
   }
+  if (e.PAYSTACK_SECRET_KEY) {
+    // Never repeat the value: it is a secret, even when it is wrong.
+    if (!/^sk_(test|live)_\w+$/.test(e.PAYSTACK_SECRET_KEY)) throw new Error('Invalid configuration:\n  PAYSTACK_SECRET_KEY: use the secret key from Paystack, which starts with sk_test_ or sk_live_');
+    if (e.BILLING_CURRENCY !== 'NGN') throw new Error('Invalid configuration:\n  BILLING_CURRENCY: must be NGN when PAYSTACK_SECRET_KEY is set');
+  }
   if (e.NODE_ENV === 'production') {
+    if (e.PAYSTACK_SECRET_KEY?.startsWith('sk_test_')) throw new Error('PAYSTACK_SECRET_KEY is a test key: anyone could get a plan with a test card. Use the live key in production');
     if (e.APP_SECRET.startsWith('change-me')) throw new Error('APP_SECRET is still the example value');
     if (origins.some((o) => o.startsWith('http://'))) throw new Error('ALLOWED_ORIGINS must be https:// in production');
   }
@@ -143,6 +163,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     authoring: { userDailyTokens: e.AUTHORING_USER_DAILY_TOKENS, globalDailyTokens: e.AUTHORING_GLOBAL_DAILY_TOKENS, maxOutputTokens: e.AUTHORING_MAX_OUTPUT_TOKENS },
     flashcards: { userDailyTokens: e.FLASHCARDS_USER_DAILY_TOKENS, globalDailyTokens: e.FLASHCARDS_GLOBAL_DAILY_TOKENS, maxOutputTokens: e.FLASHCARDS_MAX_OUTPUT_TOKENS },
+    payments: { secretKey: e.PAYSTACK_SECRET_KEY || undefined, testMode: e.PAYSTACK_SECRET_KEY?.startsWith('sk_test_') ?? false, studentKobo: e.PRICE_STUDENT_NAIRA * 100, seatKobo: e.PRICE_SCHOOL_SEAT_NAIRA * 100 },
     sessionDays: e.SESSION_DAYS,
     sessionDaysRemember: e.SESSION_DAYS_REMEMBER,
     secureCookies: e.NODE_ENV === 'production',

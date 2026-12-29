@@ -11,7 +11,9 @@ import adminCss from './styles/admin.css?url';
 import analyticsCss from './styles/analytics.css?url';
 import authCss from './styles/styles.css?url';
 import assignmentsCss from './styles/assignments.css?url';
+import billingCss from './styles/billing.css?url';
 import classesCss from './styles/classes.css?url';
+import communityCss from './styles/community.css?url';
 import dashboardCss from './styles/dashboard.css?url';
 import flashcardsCss from './styles/flashcards.css?url';
 import examCss from './styles/exam.css?url';
@@ -32,7 +34,7 @@ import './styles/scene.css';
 import './styles/web.css';
 
 // Together these are about 45 kB. Having them ready means no page waits for its styles on a slow connection.
-fetchEarly([authCss, shellCss, dashboardCss, quizCss, mathCss, tutorCss, plannerCss, studykitCss, notesCss, flashcardsCss, analyticsCss, classesCss, teacherCss, questionsCss, assignmentsCss, adminCss, examCss, guidanceCss, settingsCss]);
+fetchEarly([authCss, shellCss, dashboardCss, quizCss, mathCss, tutorCss, plannerCss, studykitCss, notesCss, flashcardsCss, analyticsCss, classesCss, teacherCss, questionsCss, assignmentsCss, adminCss, examCss, guidanceCss, settingsCss, billingCss, communityCss]);
 
 startLook();
 

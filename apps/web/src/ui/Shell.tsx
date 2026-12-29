@@ -6,6 +6,7 @@ import { useSession, useUser } from '../lib/session';
 import { localStore } from '../lib/store';
 import { LEVEL_NAMES, type Announcement, type Level, type Role } from '../lib/types';
 import shellCss from '../styles/shell.css?url';
+import { AccessBar } from './AccessBar';
 import { Brand } from './Brand';
 import { Icon } from './Icon';
 import type { IconName } from './icon-names';
@@ -28,10 +29,12 @@ const NAV: Readonly<Record<Role, readonly NavItem[]>> = {
     { to: '/notes', label: 'Notes', icon: 'i-notes' },
     { to: '/flashcards', label: 'Flashcards', icon: 'i-cards' },
     { to: '/path', label: 'My path', icon: 'i-cap' },
+    { to: '/community', label: 'Community', icon: 'i-community' },
     { to: '/classes', label: 'My classes', icon: 'i-class' },
+    { to: '/billing', label: 'My plan', icon: 'i-star' },
     SETTINGS,
   ],
-  teacher: [{ to: '/dashboard', label: 'Teacher dashboard', icon: 'i-class' }, { to: '/questions', label: 'Question bank', icon: 'i-quiz' }, SETTINGS],
+  teacher: [{ to: '/dashboard', label: 'Teacher dashboard', icon: 'i-class' }, { to: '/questions', label: 'Question bank', icon: 'i-quiz' }, { to: '/community', label: 'Community', icon: 'i-community' }, { to: '/billing', label: 'School plan', icon: 'i-star' }, SETTINGS],
   admin: [{ to: '/dashboard', label: 'Admin dashboard', icon: 'i-admin' }, { to: '/questions', label: 'Question bank', icon: 'i-quiz' }, SETTINGS],
 };
 
@@ -164,7 +167,6 @@ export function Shell({ children }: { children: ReactNode }) {
               <NavLink key={item.to} className="nav__item" to={item.to}><Icon name={item.icon} /><span>{item.label}</span></NavLink>
             ))}
           </nav>
-          <p className="side__note">More sections unlock as new modules ship.</p>
           <NavLink className="side__tour" to="/welcome"><Icon name="i-refresh" /><span>Replay welcome tour</span></NavLink>
         </aside>
         <div className="scrim" hidden={!drawer} onClick={() => setOpen(false)} />
@@ -190,6 +192,7 @@ export function Main({ className, labelledBy, children }: { className?: string; 
   const { role } = useUser();
   return (
     <main id="main" className={className} tabIndex={-1} aria-labelledby={labelledBy}>
+      {role === 'student' && <AccessBar />}
       {role !== 'admin' && <Announcements />}
       {children}
     </main>

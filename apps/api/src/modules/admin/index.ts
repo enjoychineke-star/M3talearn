@@ -7,6 +7,7 @@ import type { ClassesApi } from '../classes/index.js';
 import type { QuizzesApi } from '../quizzes/index.js';
 import { announcementBody, idParams, inviteBody, listQuery, moveBody, personParams, reportParams, reportQuery, schoolBody, statusBody, statusParams } from './schemas.js';
 import { AdminService } from './service.js';
+import { audit } from './shared.js';
 
 /**
  * Admin module: schools, who belongs to them, subscriptions and revenue, reports, announcements and the audit
@@ -14,6 +15,14 @@ import { AdminService } from './service.js';
  * through their public interfaces.
  */
 export interface AdminApi {
+  /** The school someone belongs to, and their place among its students in the order they joined (0 for a teacher). */
+  membership: AdminService['membership'];
+  /** A plan entered by hand (not bought online) that is running now. */
+  manualPlan: AdminService['manualPlan'];
+  /** Makes the subscription record match what was bought online. Null ends it. */
+  recordOnlinePlan: AdminService['recordOnlinePlan'];
+  /** Adds a line to the audit trail, in the caller's transaction. */
+  audit(db: Db, actor: { userId: string; name: string }, action: string): Promise<void>;
   /** Operator tools (CLI and tests). Until a payment provider exists, subscriptions are entered here. */
   createSchool: AdminService['createSchool'];
   findSchool: AdminService['findSchool'];
@@ -31,6 +40,10 @@ export function createAdmin(deps: { db: Db; config: Config; guard: Guard; auth: 
   const service = new AdminService({ db: deps.db, config: deps.config, auth: deps.auth, classes: deps.classes, quizzes: deps.quizzes, now: deps.now ?? (() => new Date()) });
   return {
     api: {
+      membership: (userId) => service.membership(userId),
+      manualPlan: (type, id) => service.manualPlan(type, id),
+      recordOnlinePlan: (db, input) => service.recordOnlinePlan(db, input),
+      audit,
       createSchool: (input) => service.createSchool(input),
       findSchool: (nameOrId) => service.findSchool(nameOrId),
       assignMember: (input) => service.assignMember(input),

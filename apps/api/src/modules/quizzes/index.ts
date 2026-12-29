@@ -31,7 +31,7 @@ export interface QuizzesApi {
   /** The quizzes these students finished on these topics since a moment. */
   finished(userIds: readonly string[], topicIds: readonly string[], since: Date): Promise<FinishedQuiz[]>;
   /** Starts a quiz a teacher chose for this student, on a topic of any class level. */
-  start(userId: string, topicId: string): Promise<QuizStart>;
+  start(userId: string, topicId: string, length?: number): Promise<QuizStart>;
   /** A question the student answered wrongly, for explaining it. Null unless they answered it, and got it wrong. */
   mistake(userId: string, quizId: string, position: number): Promise<Mistake | null>;
   /** Adds one approved question to the bank (and its topic if new). Repeating the same id changes nothing. */
@@ -72,7 +72,7 @@ export function createQuizzes(deps: { db: Db; limiter: RateLimiter; guard: Guard
     api: { performance: (ids, subject) => service.performance(ids, subject), topicMarks: (ids, subject) => service.topicMarks(ids, subject), history: (userId, now, level) => service.history(userId, now, level),
       topics: () => service.topics(),
       finished: (userIds, topicIds, since) => service.finished(userIds, topicIds, since),
-      start: (userId, topicId) => service.start(userId, { topicId }),
+      start: (userId, topicId, length) => service.start(userId, { topicId }, null, length),
       mistake: (userId, quizId, position) => service.mistake(userId, quizId, position),
       publishQuestion: (question) => service.publishQuestion(question),
       retireQuestion: (id) => service.retireQuestion(id),

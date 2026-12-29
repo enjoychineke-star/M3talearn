@@ -90,6 +90,7 @@ export interface WorkedExample {
 
 /** A quiz a student finished. */
 export interface FinishedQuiz {
+  readonly quizId: string;
   readonly userId: string;
   readonly topicId: string;
   readonly finishedAt: Date;
@@ -454,12 +455,12 @@ export class QuizService {
   /** For classes: the quizzes these students finished on these topics since a moment. */
   async finished(userIds: readonly string[], topicIds: readonly string[], since: Date): Promise<FinishedQuiz[]> {
     if (userIds.length === 0 || topicIds.length === 0) return [];
-    const rows = await this.db.query<{ user_id: string; topic_id: string; finished_at: Date; correct: number; total: number }>(
-      `SELECT user_id, topic_id, finished_at, correct, total FROM quiz_attempts
+    const rows = await this.db.query<{ id: string; user_id: string; topic_id: string; finished_at: Date; correct: number; total: number }>(
+      `SELECT id, user_id, topic_id, finished_at, correct, total FROM quiz_attempts
         WHERE status = 'done' AND user_id = ANY($1::uuid[]) AND topic_id = ANY($2::text[]) AND finished_at >= $3`,
       [userIds, topicIds, since],
     );
-    return rows.map((r) => ({ userId: r.user_id, topicId: r.topic_id, finishedAt: r.finished_at, correct: r.correct, total: r.total }));
+    return rows.map((r) => ({ quizId: r.id, userId: r.user_id, topicId: r.topic_id, finishedAt: r.finished_at, correct: r.correct, total: r.total }));
   }
 
   private classTopics(level: Level | null): Promise<QuizTopic[]> {

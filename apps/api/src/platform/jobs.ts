@@ -108,6 +108,13 @@ export class JobRunner implements WorkerRegistry {
     return ran;
   }
 
+  /** Runs one periodic task now, whenever it last ran. */
+  async runPeriodic(name: string): Promise<void> {
+    const found = this.periodic.find((p) => p.name === name);
+    if (!found) throw new Error(`No periodic task called ${name}`);
+    await found.task({ db: this.db, log: this.log });
+  }
+
   start(): void {
     if (!this.stopped) return;
     this.stopped = false;

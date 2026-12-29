@@ -6,9 +6,12 @@ import type { Role } from './lib/types';
 import { Admin } from './pages/Admin';
 import { Analytics } from './pages/Analytics';
 import { AuthLayout } from './pages/AuthLayout';
+import { Billing } from './pages/Billing';
 import { Classes } from './pages/Classes';
 import { BrowseDeck } from './pages/BrowseDeck';
 import { ChooseClass } from './pages/ChooseClass';
+import { Community } from './pages/Community';
+import { CommunityPost } from './pages/CommunityPost';
 import { Dashboard } from './pages/Dashboard';
 import { FlashcardDeck, Flashcards, StudyDeck } from './pages/Flashcards';
 import { Exam } from './pages/Exam';
@@ -17,6 +20,7 @@ import { Guidance } from './pages/Guidance';
 import { Login } from './pages/Login';
 import { Notes } from './pages/Notes';
 import { INTRO_SEEN, Onboarding } from './pages/Onboarding';
+import { Paid } from './pages/Paid';
 import { Planner } from './pages/Planner';
 import { QuestionBank } from './pages/QuestionBank';
 import { QuizPage } from './pages/Quiz';
@@ -97,11 +101,17 @@ export function App() {
       </Route>
       {/* Open to everyone: a reset link must work even if this browser is signed in. */}
       <Route path="reset" element={<AuthLayout><Reset /></AuthLayout>} />
+      <Route path="paid/:reference" element={<AuthLayout><Paid /></AuthLayout>} />
       <Route element={<SignedIn />}>
         <Route path="settings" element={<Settings />} />
         <Route path="dashboard" element={<FirstPage />} />
         <Route element={<Only roles={['teacher', 'admin']} />}>
           <Route path="questions" element={<QuestionBank />} />
+        </Route>
+        <Route element={<Only roles={['student', 'teacher']} />}>
+          <Route path="billing" element={<Billing />} />
+          <Route path="community" element={<Community />} />
+          <Route path="community/:id" element={<CommunityPost />} />
         </Route>
         <Route element={<Only roles={['student']} />}>
           <Route path="classes" element={<Classes />} />

@@ -91,11 +91,13 @@ npm run typecheck # strict TypeScript, no `any`
 | authoring (teachers and admins) | `POST /api/authoring/generate` (AI writes drafts) · `POST /api/authoring/drafts` (write one yourself) · `GET /api/authoring/drafts?status=&topicId=&page=` · `POST /api/authoring/drafts/:id/review` (approve, with optional edits, or reject) · `POST /api/authoring/drafts/:id/withdraw` · `GET /api/authoring/coverage?subject=&level=` · `GET /api/authoring/bank?topicId=` and `POST /api/authoring/bank/:id` (check or withdraw the questions M3taLearn started with) |
 | notes (students) | `GET/POST /api/notes` · `GET/PUT/DELETE /api/notes/:id` |
 | flashcards (students) | `GET/POST /api/flashcards/decks` · `GET/PUT/DELETE /api/flashcards/decks/:id` · `POST /api/flashcards/decks/:id/cards` · `PUT/DELETE /api/flashcards/cards/:id` · `POST /api/flashcards/generate` (cards from a note) · `GET /api/flashcards/decks/:id/study?limit=` · `POST /api/flashcards/cards/:id/review` |
+| payments (students and teachers) | `GET /api/access` · `GET /api/plan` · `POST /api/payments/checkout` · `POST /api/payments/:reference/confirm` (public) · `POST /api/payments/paystack` (Paystack's signed messages) · `GET /api/admin/payments` · `POST /api/admin/payments/:id/check` |
+| community (students and teachers) | `GET /api/community` · `POST agree` · `GET/POST posts` · `GET posts/:id` · `POST posts/:id/{answers\|save\|take}` · `POST answers/:id/accept` · `GET challengeable` · `POST {helpful\|report\|block\|delete}` · `GET blocks` · `DELETE blocks/:key` · `GET /api/admin/community` · `POST /api/admin/community/review` · `POST /api/admin/community/unmute/:id` |
 | notifications | no HTTP; password-reset, password-changed and two-factor e-mails through the job queue |
 
 These match the contracts documented in the frontend (`app.js`, `quiz.js`, `classes-api.js`).
 
-**Not built yet** (the frontend pages for these still need `useMock: true`, or show their error state): community, social sign-in, e-mail verification at sign-up.
+**Not built yet** (the frontend pages for these still need `useMock: true`, or show their error state): social sign-in.
 
 ### Dashboard and analytics (insights)
 
@@ -279,8 +281,8 @@ Before sending students' content to an outside AI provider, get consent (NDPR) a
 
 ### Schools, plans and money (admin)
 
-Admins add schools, invite teachers and move people between schools on the admin dashboard. There is no payment
-provider yet, so subscriptions are entered from the command line. It can also set up schools:
+Admins add schools, invite teachers and move people between schools on the admin dashboard. Plans are
+sold on the website through Paystack (see Payments below). Plans agreed directly are entered from the command line, which can also set up schools:
 
 ```bash
 npm run school -- create --name "Greenfield College" --city Lagos --country Nigeria --plan school --status active --seats 200
@@ -293,7 +295,7 @@ npm run school -- cancel --subscription <id>
 
 - **Revenue is worked out from those subscription records**, not from payments. Each month shows what was running at
   month-end (trials and past-due are not counted); the current month equals MRR; churn is the share running 30 days
-  ago that has ended. Replace the inputs with Paystack/Stripe webhooks later; the dashboard does not change.
+  ago that has ended. The payments module writes the ones bought online (`source = 'online'`).
 - `BILLING_CURRENCY` (default `NGN`) is the label next to amounts; amounts are stored in the smallest unit.
 - **Suspending a teacher or student** ends their sessions immediately and blocks sign-in. **Suspending a school** only
   marks the school (and shows in lists and reports); it does not sign its members out. That belongs with billing.
@@ -302,6 +304,21 @@ npm run school -- cancel --subscription <id>
   stops being fine is a small read-model table kept up to date from events.
 - The audit entry is written right after the change (inside the same transaction for schools and announcements).
   If a person change succeeds and the entry fails, the request errors and retrying is safe.
+
+### Payments
+
+- An order is paid only when Paystack answers, server to server, that this reference succeeded for the exact amount in naira. The
+  webhook, the return page and the background check all lead to that one question (`PaymentsService.settle`).
+- What was bought is a row in `access_periods`, one per order, so confirming twice cannot buy twice. Access is worked out from
+  those rows; nothing has to run on time for a plan to start or end.
+- Added school places end with the school's plan and cost only the days left.
+- A payment with the wrong amount is never honoured: it goes to `review` and an admin sees "Check this".
+
+### Community safety
+
+- `safety.ts` decides what may be written, before anything is saved: refuse, hold for an admin, or publish.
+- People's ids never leave the server except to admins. Blocking and reporting point at a post or an answer.
+- Held text, "unsafe" reports, and three reports by different people keep something off the page until an admin decides.
 
 ## Security decisions
 

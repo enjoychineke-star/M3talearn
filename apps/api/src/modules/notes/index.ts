@@ -17,6 +17,13 @@ export interface NotesApi {
   get(userId: string, id: string): Promise<NoteView>;
   /** Titles of this student's notes among the given ids. */
   titles(userId: string, ids: readonly string[]): Promise<Map<string, string>>;
+  /** Adds a note to this student's own. */
+  create(userId: string, note: NewNote): Promise<NoteView>;
+}
+
+export interface NewNote {
+  readonly title: string;
+  readonly body: string;
 }
 
 export interface NotesModule {
@@ -29,7 +36,7 @@ const idParams = z.object({ id: z.string().min(1).max(64) });
 export function createNotes(deps: { db: Db; limiter: RateLimiter; guard: Guard; now?: () => Date }): NotesModule {
   const service = new NotesService(deps.db, deps.limiter, deps.now ?? (() => new Date()));
   return {
-    api: { get: (userId, id) => service.get(userId, id), titles: (userId, ids) => service.titles(userId, ids) },
+    api: { get: (userId, id) => service.get(userId, id), titles: (userId, ids) => service.titles(userId, ids), create: (userId, note) => service.create(userId, note) },
     registerRoutes(app) {
       const student = { preHandler: deps.guard('student') };
       app.get('/api/notes', student, async (request) => ({ notes: await service.list(principalOf(request).userId), limit: MAX_NOTES }));

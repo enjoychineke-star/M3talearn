@@ -173,3 +173,33 @@ export interface AdminRevenue { currency: string; months: { month: string; label
 export interface AdminReport { title: string; columns: string[]; rows: (string | number)[][]; generatedAt: string }
 export interface AdminAnnouncement { id: string; title: string; body: string; audienceLabel: string; level: 'info' | 'important'; status: 'live' | 'withdrawn'; createdAt: string; createdBy: string; reach: number }
 export interface Announcement { id: string; title: string; body: string; level: 'info' | 'important' }
+
+export interface Access { state: 'open' | 'plan' | 'school' | 'trial' | 'ended'; allowed: boolean; until: string | null; school: string | null }
+export interface Order { id: string; reference: string; kind: 'renew' | 'add'; forSchool: boolean; seats: number; amountKobo: number; status: 'pending' | 'paid' | 'expired' | 'refunded' | 'review'; testMode: boolean; createdAt: string; paidAt: string | null; startsAt: string | null; endsAt: string | null; checkoutUrl: string | null }
+export interface BillingPage {
+  enabled: boolean;
+  testMode: boolean;
+  trialDays: number;
+  periodDays: number;
+  price: { studentKobo: number; seatKobo: number };
+  access: Access;
+  /** Only for a teacher in a school. `arranged` plans were agreed with an admin and are not paid for here. */
+  school: { name: string; students: number; seats: number; until: string | null; arranged: boolean } | null;
+  orders: Order[];
+}
+export interface AdminPayments extends Page<Order & { payer: string; school: string | null; channel: string | null }> { enabled: boolean; testMode: boolean }
+
+export type PostKind = 'question' | 'note' | 'deck' | 'challenge';
+/** All anyone is told about someone else. */
+export interface Author { name: string; level: Level | null; teacher: boolean; me: boolean }
+export interface Post { id: string; kind: PostKind; subject: string; level: Level | null; title: string; body: string; cardCount: number; correct: number | null; total: number | null; solved: boolean; status: string; createdAt: string; helpful: number; voted: boolean; answers: number; author: Author }
+export interface Feed { posts: Post[]; next: number | null }
+export interface CommunityHome { agreed: boolean; mutedUntil: string | null; subjects: string[]; helpers: (Author & { points: number })[] }
+export interface PostAnswer { id: string; body: string; author: Author; createdAt: string; helpful: number; voted: boolean; accepted: boolean }
+export type ChallengeScore = Author & { correct: number; total: number };
+export interface PostPage { post: Post & { cards: { front: string; back: string }[] | null }; answers: PostAnswer[]; challenge: { results: ChallengeScore[]; mine: ChallengeScore | null; started: boolean } | null }
+export interface Challengeable { quizId: string; topic: string; subject: string; correct: number; total: number; finishedAt: string }
+/** The text was not published, because it may mean that someone is in danger. */
+export interface Held { held: true; message: string }
+export interface ReviewItem { type: 'post' | 'answer'; id: string; title: string; text: string; status: string; unsafe: boolean; author: string; level: Level | null; teacher: boolean; createdAt: string; reports: { reason: string; detail: string; by: 'site' | 'user' }[] }
+export interface ReviewQueue { items: ReviewItem[]; muted: { id: string; name: string; until: string }[] }

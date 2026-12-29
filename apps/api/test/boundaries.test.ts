@@ -40,7 +40,7 @@ function tableOwners(): Map<string, string> {
 
 describe('module boundaries', () => {
   it('has the modules the architecture promises', () => {
-    assert.deepEqual([...moduleNames].sort(), ['admin', 'auth', 'authoring', 'classes', 'curriculum', 'exams', 'flashcards', 'guidance', 'insights', 'notes', 'notifications', 'planner', 'quizzes', 'tutor']);
+    assert.deepEqual([...moduleNames].sort(), ['admin', 'auth', 'authoring', 'classes', 'community', 'curriculum', 'exams', 'flashcards', 'guidance', 'insights', 'notes', 'notifications', 'payments', 'planner', 'quizzes', 'tutor']);
     for (const name of moduleNames) assert.ok(statSync(join(modulesDir, name, 'index.ts')).isFile(), `${name} has a public index.ts`);
   });
 

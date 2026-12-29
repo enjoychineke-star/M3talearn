@@ -110,3 +110,8 @@
 .announce__close:hover { color: var(--text); background: rgb(var(--muted-rgb) / 0.12); }
 .announce__close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .announce__close .ico { width: 18px; height: 18px; }
+
+/* ---------- Free days ending or over ---------- */
+.access { grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; padding-right: 16px; margin: 0 0 18px; scroll-margin-top: 90px; }
+.access .btn { text-decoration: none; }
+@media (max-width: 640px) { .access { grid-template-columns: 22px minmax(0, 1fr); } .access .btn { grid-column: 1 / -1; } }

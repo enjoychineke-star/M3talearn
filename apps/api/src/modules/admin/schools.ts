@@ -173,3 +173,24 @@ export async function findSchool(deps: AdminDeps, nameOrId: string): Promise<{ i
     : await deps.db.first<{ id: string; name: string }>('SELECT id, name FROM schools WHERE lower(name) = lower($1)', [nameOrId.trim()]);
   return row ?? null;
 }
+
+export interface Membership {
+  readonly schoolId: string;
+  readonly school: string;
+  readonly status: 'active' | 'trial' | 'suspended';
+  readonly seats: number;
+  readonly students: number;
+  /** 1 for the student who joined first. 0 for a teacher. */
+  readonly place: number;
+}
+
+export async function membership(db: Db, userId: string): Promise<Membership | null> {
+  const row = await db.first<{ school_id: string; name: string; status: Membership['status']; seats: number; students: number; place: number }>(
+    `SELECT s.id AS school_id, s.name, s.status, s.seats,
+            (SELECT count(*) FROM school_members x WHERE x.school_id = s.id AND x.role = 'student') AS students,
+            CASE WHEN m.role = 'student' THEN (SELECT count(*) FROM school_members x WHERE x.school_id = s.id AND x.role = 'student' AND (x.added_at, x.user_id) <= (m.added_at, m.user_id)) ELSE 0 END AS place
+       FROM school_members m JOIN schools s ON s.id = m.school_id WHERE m.user_id = $1`,
+    [userId],
+  );
+  return row ? { schoolId: row.school_id, school: row.name, status: row.status, seats: row.seats, students: row.students, place: row.place } : null;
+}

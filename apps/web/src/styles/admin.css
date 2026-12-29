@@ -229,3 +229,10 @@ th[aria-sort="ascending"] .sortbtn, th[aria-sort="descending"] .sortbtn { color:
   .skeleton { animation: none; }
   .bar__fill, .meter__fill { transition: none; }
 }
+
+/* ---------- Community reports ---------- */
+.review__text { max-height: 260px; overflow-y: auto; padding: 12px 14px; border-radius: 10px; background: rgb(var(--panel-rgb) / 0.7); }
+.review__reports { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.review__care { margin: 0; font-size: 14px; color: var(--warn-text); }
+.review__act { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.review__act .field { flex: 0 1 280px; }

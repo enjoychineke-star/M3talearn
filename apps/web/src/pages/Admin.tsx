@@ -10,11 +10,13 @@ import { Icon } from '../ui/Icon';
 import { Notice } from '../ui/Notice';
 import { PageStyles } from '../ui/PageStyles';
 import { Main } from '../ui/Shell';
+import { Review } from './AdminCommunity';
+import { Payments } from './AdminMoney';
 import { News } from './AdminNews';
 import { People, Schools, Subscriptions } from './AdminPeople';
 import { Reports, Revenue } from './AdminReports';
 
-const TABS = [['schools', 'Schools'], ['teachers', 'Teachers'], ['students', 'Students'], ['subscriptions', 'Subscriptions'], ['revenue', 'Revenue'], ['reports', 'Reports'], ['announcements', 'Announcements']] as const;
+const TABS = [['schools', 'Schools'], ['teachers', 'Teachers'], ['students', 'Students'], ['community', 'Community'], ['payments', 'Payments'], ['subscriptions', 'Subscriptions'], ['revenue', 'Revenue'], ['reports', 'Reports'], ['announcements', 'Announcements']] as const;
 type Tab = (typeof TABS)[number][0];
 
 export function Admin() {
@@ -66,6 +68,8 @@ export function Admin() {
             <section className="panel" id="admin-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} key={tab}>
               {tab === 'schools' && <Schools onChange={refresh} />}
               {(tab === 'teachers' || tab === 'students') && <People kind={tab} onChange={refresh} />}
+              {tab === 'community' && <Review onChange={refresh} />}
+              {tab === 'payments' && <Payments onChange={refresh} />}
               {tab === 'subscriptions' && <Subscriptions currency={o.currency} />}
               {tab === 'revenue' && <Revenue />}
               {tab === 'reports' && <Reports onChange={refresh} />}
