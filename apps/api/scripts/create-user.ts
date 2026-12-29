@@ -39,6 +39,10 @@ const { auth, app } = await buildApp({ config: { ...config, logLevel: 'silent' }
 try {
   const user = await auth.createUser({ email, name, role, password, level });
   console.log(`Created ${user.role} ${user.email} (${user.id})`);
+} catch (error) {
+  // For example "That e-mail already has an account."
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
 } finally {
   await app.close();
   await db.close();

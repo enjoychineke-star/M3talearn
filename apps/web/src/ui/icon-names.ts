@@ -46,4 +46,6 @@ export type IconName =
   | 'i-target'
   | 'i-up'
   | 'i-down'
-  | 'i-flat';
+  | 'i-flat'
+  | 'i-copy'
+  | 'i-link';

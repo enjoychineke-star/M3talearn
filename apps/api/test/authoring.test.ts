@@ -131,7 +131,7 @@ describe('authoring: drafting, approving and publishing', () => {
   it('is for teachers and admins only', async () => {
     const student = await signedIn(w, 'student');
     const anon = new Client(w.app);
-    for (const [method, url] of [['POST', '/api/authoring/generate'], ['POST', '/api/authoring/drafts'], ['GET', '/api/authoring/drafts'], ['GET', '/api/authoring/coverage'], ['POST', '/api/authoring/drafts/x/review'], ['POST', '/api/authoring/drafts/x/withdraw']] as const) {
+    for (const [method, url] of [['POST', '/api/authoring/generate'], ['POST', '/api/authoring/drafts'], ['GET', '/api/authoring/drafts'], ['GET', '/api/authoring/coverage'], ['GET', '/api/authoring/bank?topicId=x'], ['POST', '/api/authoring/bank/x'], ['POST', '/api/authoring/drafts/x/review'], ['POST', '/api/authoring/drafts/x/withdraw']] as const) {
       assert.equal((await student.client.req(method, url, {})).status, 403, `student ${url}`);
       assert.equal((await anon.req(method, url, {})).status, 401, `anon ${url}`);
     }
@@ -337,6 +337,30 @@ describe('authoring: drafting, approving and publishing', () => {
     const ready = await t.client.req('GET', '/api/authoring/coverage?subject=mathematics&level=jss1');
     assert.equal((ready.body as { topics: Array<{ topicId: string; quizReady: boolean }> }).topics.find((r) => r.topicId === 'mathematics.jss1.decimals-and-approximation')?.quizReady, false, 'withdrawn below five');
     assert.equal((await t.client.req('GET', '/api/authoring/coverage?level=ss9')).status, 422);
+  });
+
+  it('lets a teacher check the questions M3taLearn started with, and take a wrong one out', async () => {
+    const t = await signedIn(w, 'teacher');
+    const topicId = 'chemistry.ss2.gas-laws';
+    const row = async () => ((await t.client.req('GET', '/api/authoring/coverage?subject=chemistry&level=ss2')).body as { topics: Array<{ topicId: string; questions: number; toCheck: number }> }).topics.find((r) => r.topicId === topicId);
+    const list = async (id = topicId) => ((await t.client.req('GET', `/api/authoring/bank?topicId=${id}`)).body as { questions: Array<{ id: string; options: string[]; checked: boolean }> }).questions;
+    const all = (await row())?.questions ?? 0;
+    assert.ok(all >= 5);
+    assert.equal((await row())?.toCheck, all);
+    const [right, wrong] = await list();
+    assert.ok(right && wrong && right.options.length === 4 && !right.checked);
+
+    assert.equal((await post(t.client, `/api/authoring/bank/${right.id}`, { topicId, decision: 'confirm' })).status, 200);
+    assert.equal((await post(t.client, `/api/authoring/bank/${wrong.id}`, { topicId, decision: 'withdraw', note: 'Two right answers' })).status, 200);
+    assert.deepEqual([(await row())?.questions, (await row())?.toCheck], [all - 1, all - 2]);
+    const now = await list();
+    assert.equal(now.find((q) => q.id === right.id)?.checked, true);
+    assert.ok(!now.some((q) => q.id === wrong.id));
+
+    assert.equal((await post(t.client, `/api/authoring/bank/${wrong.id}`, { topicId, decision: 'confirm' })).status, 404, 'already out');
+    assert.equal((await post(t.client, '/api/authoring/bank/nope', { topicId, decision: 'confirm' })).status, 404);
+    assert.equal((await t.client.req('GET', '/api/authoring/bank?topicId=nope')).status, 422);
+    assert.equal((await list('mathematics.ss2.matrices-and-determinants')).length, 6, 'the first topics are found under their curriculum name');
   });
 
   it('pages and filters the queue', async () => {

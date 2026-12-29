@@ -24,3 +24,14 @@ export function useLoad<T>(path: string) {
   /** `version` changes with every answer, so a page can start afresh with new data. */
   return { data: current.data, error: current.error, version: current.version, reload };
 }
+
+/** Runs `refresh` when someone comes back to this tab, so a list left open is not out of date. */
+export function useOnReturn(refresh: () => void) {
+  useEffect(() => {
+    const on = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, [refresh]);
+}

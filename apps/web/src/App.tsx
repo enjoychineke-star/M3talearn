@@ -1,8 +1,10 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
-import { useSession } from './lib/session';
+import { useSession, useUser } from './lib/session';
 import { localStore } from './lib/store';
+import type { Role } from './lib/types';
 import { Analytics } from './pages/Analytics';
 import { AuthLayout } from './pages/AuthLayout';
+import { Classes } from './pages/Classes';
 import { ChooseClass } from './pages/ChooseClass';
 import { Dashboard } from './pages/Dashboard';
 import { FlashcardDeck, Flashcards, StudyDeck } from './pages/Flashcards';
@@ -11,11 +13,12 @@ import { Login } from './pages/Login';
 import { Notes } from './pages/Notes';
 import { INTRO_SEEN, Onboarding } from './pages/Onboarding';
 import { Planner } from './pages/Planner';
+import { QuestionBank } from './pages/QuestionBank';
 import { QuizPage } from './pages/Quiz';
 import { Reset } from './pages/Reset';
 import { Settings } from './pages/Settings';
 import { SignUp } from './pages/SignUp';
-import { StaffSoon } from './pages/StaffSoon';
+import { Teacher } from './pages/Teacher';
 import { Tutor } from './pages/Tutor';
 import { Shell } from './ui/Shell';
 
@@ -27,10 +30,15 @@ function SignedIn() {
   return <Shell>{state.user.role === 'student' && state.user.level === null ? <ChooseClass /> : <Outlet />}</Shell>;
 }
 
-/** Student pages. Teachers and admins have their own. */
-function StudentsOnly() {
-  const { state } = useSession();
-  return state.status === 'in' && state.user.role === 'student' ? <Outlet /> : <StaffSoon />;
+/** Pages for some roles. Anyone else goes to their own first page; the server refuses them too. */
+function Only({ roles }: { roles: readonly Role[] }) {
+  return roles.includes(useUser().role) ? <Outlet /> : <Navigate to="/dashboard" replace />;
+}
+
+function FirstPage() {
+  const { role } = useUser();
+  if (role === 'student') return <Dashboard />;
+  return role === 'teacher' ? <Teacher /> : <Navigate to="/questions" replace />;
 }
 
 /** Sign-in pages. Someone already signed in goes straight to the app. */
@@ -71,8 +79,12 @@ export function App() {
       <Route path="reset" element={<AuthLayout><Reset /></AuthLayout>} />
       <Route element={<SignedIn />}>
         <Route path="settings" element={<Settings />} />
-        <Route element={<StudentsOnly />}>
-          <Route path="dashboard" element={<Dashboard />} />
+        <Route path="dashboard" element={<FirstPage />} />
+        <Route element={<Only roles={['teacher', 'admin']} />}>
+          <Route path="questions" element={<QuestionBank />} />
+        </Route>
+        <Route element={<Only roles={['student']} />}>
+          <Route path="classes" element={<Classes />} />
           <Route path="quiz" element={<QuizPage />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="tutor" element={<Tutor />} />

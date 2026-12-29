@@ -32,6 +32,19 @@ async function giveScores(studentId: string, scores: Record<string, number>, las
   }
 }
 
+/** One finished quiz of five questions on a topic, with this many right. */
+async function takeQuiz(studentId: string, topicId: string, correct: number): Promise<void> {
+  const attempt = await w.db.first<{ id: string }>(
+    `INSERT INTO quiz_attempts (user_id, topic_id, status, finished_at, correct, total, percent) VALUES ($1, $2, 'done', now(), $3, 5, $4) RETURNING id`,
+    [studentId, topicId, correct, correct * 20],
+  );
+  await w.db.query(
+    `INSERT INTO quiz_answers (attempt_id, position, question_id, difficulty, correct, ms, chosen)
+     SELECT $1, n, id, difficulty, n <= $3, 9000, 0 FROM (SELECT id, difficulty, row_number() OVER (ORDER BY id) AS n FROM questions WHERE topic_id = $2) q WHERE n <= 5`,
+    [attempt?.id, topicId, correct],
+  );
+}
+
 describe('teacher side', () => {
   it('creates a class with a well-formed code and lists it', async () => {
     const t = await signedIn(w, 'teacher', 'Teacher Okafor');
@@ -48,11 +61,41 @@ describe('teacher side', () => {
     assert.equal((await t.client.post('/api/teacher/classes', { name: 'n'.repeat(61), subject: 'Physics' })).status, 422);
     assert.equal((await t.client.post('/api/teacher/classes', { name: 'Bad\u0000name', subject: 'Physics' })).status, 422);
     assert.equal((await t.client.post('/api/teacher/classes', { subject: 'Physics' })).status, 422);
+    assert.equal((await t.client.post('/api/teacher/classes', { name: 'Potions', subject: 'Potions' })).status, 422, 'only subjects that quizzes are filed under');
+    assert.equal((await t.client.post('/api/teacher/classes', { name: 'My form', subject: 'All subjects' })).status, 200);
+  });
+
+  it('renames a class, removes a student and deletes a class, for its own teacher only', async () => {
+    const t = await signedIn(w, 'teacher');
+    const other = await signedIn(w, 'teacher');
+    const s = await signedIn(w, 'student');
+    const cls = await createClass(t.client);
+    await s.client.post('/api/classes/join', { code: cls.code });
+    const url = `/api/teacher/classes/${cls.id}`;
+    for (const c of [other.client, s.client]) {
+      const refused = c === s.client ? 403 : 404;
+      assert.equal((await c.req('PUT', url, { name: 'Taken over' })).status, refused);
+      assert.equal((await c.del(`${url}/students/${s.id}`)).status, refused);
+      assert.equal((await c.del(url)).status, refused);
+    }
+    assert.equal((await t.client.req('PUT', url, { name: 'x' })).status, 422);
+    assert.equal((await t.client.req('PUT', url, { name: ' SS 2 Gold ' })).status, 200);
+    assert.equal((await t.client.get(url)).body['name'], 'SS 2 Gold');
+
+    assert.equal((await t.client.del(`${url}/students/not-a-uuid`)).status, 404);
+    assert.equal((await t.client.del(`${url}/students/${s.id}`)).status, 200);
+    assert.equal((await t.client.del(`${url}/students/${s.id}`)).status, 404);
+    assert.deepEqual((await s.client.get('/api/classes')).body['classes'], []);
+
+    await s.client.post('/api/classes/join', { code: cls.code });
+    assert.equal((await t.client.del(url)).status, 200);
+    assert.equal((await t.client.get(url)).status, 404);
+    assert.deepEqual((await s.client.get('/api/classes')).body['classes'], []);
   });
 
   it('keeps markup as plain text (it is only ever shown with textContent)', async () => {
     const t = await signedIn(w, 'teacher');
-    const made = await t.client.post('/api/teacher/classes', { name: '<img src=x onerror=alert(1)>', subject: 'Maths' });
+    const made = await t.client.post('/api/teacher/classes', { name: '<img src=x onerror=alert(1)>', subject: 'Mathematics' });
     assert.equal(made.status, 200);
     assert.equal(made.body['name'], '<img src=x onerror=alert(1)>');
   });
@@ -199,18 +242,16 @@ describe('what the teacher sees', () => {
     assert.equal(d.students.length, 2, 'the roster itself is still shown');
   });
 
-  it('shows Class Average, Weak Topic and Strong Topic from real quiz results', async () => {
+  it('shows the class average and its weakest and strongest topics from real quiz results', async () => {
     const t = await signedIn(w, 'teacher');
     const cls = await createClass(t.client);
-    const plan: Array<Record<string, number>> = [
-      { Algebra: 90, Probability: 50 },
-      { Algebra: 80, Probability: 55 },
-      { Algebra: 85, Probability: 62 },
-      { Algebra: 77, Probability: 40 },
-    ];
-    for (const scores of plan) {
+    // [Mathematics average, right answers on matrices, right answers on integration]
+    const plan = [[90, 5, 2], [55, 4, 1], [62, 5, 3], [65, 4, 2]] as const;
+    for (const [average, matrices, integration] of plan) {
       const s = await signedIn(w, 'student');
-      await giveScores(s.id, scores);
+      await giveScores(s.id, { Mathematics: average }, 0, []);
+      await takeQuiz(s.id, 'matrices', matrices);
+      await takeQuiz(s.id, 'integration', integration);
       assert.equal((await s.client.post('/api/classes/join', { code: cls.code })).status, 200);
     }
     const d = (await t.client.get(`/api/teacher/classes/${cls.id}`)).body as {
@@ -220,13 +261,39 @@ describe('what the teacher sees', () => {
     };
     assert.equal(d.code, cls.code);
     assert.equal(d.summary.classAverage, 68, 'mean of each student\'s own average');
-    assert.equal(d.summary.weakTopic.name, 'Probability');
-    assert.equal(d.summary.weakTopic.average, 52);
+    assert.equal(d.summary.weakTopic.name, 'Integration');
+    assert.equal(d.summary.weakTopic.average, 40);
     assert.equal(d.summary.weakTopic.belowCount, 3);
-    assert.equal(d.summary.strongTopic.name, 'Algebra');
-    assert.equal(d.summary.strongTopic.average, 83);
-    assert.deepEqual(d.topics.map((x) => x.name), ['Probability', 'Algebra'], 'weakest first');
+    assert.equal(d.summary.strongTopic.name, 'Matrices');
+    assert.equal(d.summary.strongTopic.average, 90);
+    assert.deepEqual(d.topics.map((x) => x.name), ['Integration', 'Matrices'], 'weakest first');
     assert.ok(d.topics.every((x) => x.attempted === 4));
+  });
+
+  it('shows a subject teacher only that subject, and a form teacher all of them', async () => {
+    const t = await signedIn(w, 'teacher');
+    const chemistry = await createClass(t.client, 'SS 2 Chemistry', 'Chemistry');
+    const form = await createClass(t.client, 'SS 2 Gold', 'All subjects');
+    for (let i = 0; i < 3; i++) {
+      const s = await signedIn(w, 'student');
+      await giveScores(s.id, { Mathematics: 20, Chemistry: 80 }, 0, []);
+      await takeQuiz(s.id, 'matrices', 1);
+      await takeQuiz(s.id, 'chemistry.ss2.gas-laws', 4);
+      for (const c of [chemistry, form]) assert.equal((await s.client.post('/api/classes/join', { code: c.code })).status, 200);
+    }
+    const onlyMaths = await signedIn(w, 'student', 'Only Maths');
+    await giveScores(onlyMaths.id, { Mathematics: 30 }, 0, []);
+    await takeQuiz(onlyMaths.id, 'matrices', 2);
+    await onlyMaths.client.post('/api/classes/join', { code: chemistry.code });
+
+    const body = (await t.client.get(`/api/teacher/classes/${chemistry.id}`)).body as { summary: { classAverage: number }; students: Array<Record<string, unknown>> };
+    assert.equal(body.summary.classAverage, 80);
+    assert.ok(!JSON.stringify(body).includes('Matrices'));
+    const row = body.students.find((r) => r['name'] === 'Only Maths');
+    assert.deepEqual([row?.['average'], row?.['lastActiveDays'], row?.['status'], row?.['weakestTopic']], [null, null, 'new', null]);
+
+    const all = (await t.client.get(`/api/teacher/classes/${form.id}`)).body as { summary: { classAverage: number; weakTopic: { name: string } } };
+    assert.deepEqual([all.summary.classAverage, all.summary.weakTopic.name], [50, 'Matrices']);
   });
 
   it('flags students who need attention or have gone quiet, with the reason', async () => {
@@ -237,9 +304,11 @@ describe('what the teacher sees', () => {
     const weak = await signedIn(w, 'student', names.weak);
     const quiet = await signedIn(w, 'student', names.quiet);
     const fresh = await signedIn(w, 'student', names.fresh);
-    await giveScores(strong.id, { Algebra: 88 }, 0, [94, 92, 90, 70, 60]);
-    await giveScores(weak.id, { Algebra: 40, Geometry: 60 }, 1);
-    await giveScores(quiet.id, { Algebra: 80 }, 9);
+    await giveScores(strong.id, { Mathematics: 88 }, 0, [94, 92, 90, 70, 60]);
+    await giveScores(weak.id, { Mathematics: 50 }, 1);
+    await takeQuiz(weak.id, 'matrices', 1);
+    await takeQuiz(weak.id, 'integration', 4);
+    await giveScores(quiet.id, { Mathematics: 80 }, 9);
     for (const s of [strong, weak, quiet, fresh]) await s.client.post('/api/classes/join', { code: cls.code });
     await w.db.query(`UPDATE class_members SET joined_at = now() - interval '10 days' WHERE student_id = $1`, [fresh.id]);
     const rows = ((await t.client.get(`/api/teacher/classes/${cls.id}`)).body['students'] as Array<Record<string, unknown>>);
@@ -248,11 +317,11 @@ describe('what the teacher sees', () => {
     assert.equal(by(names.strong)['trend'], 'up');
     assert.equal(by(names.weak)['status'], 'attention');
     assert.equal(by(names.weak)['reason'], 'Average below 55%');
-    assert.equal(by(names.weak)['weakestTopic'], 'Algebra');
+    assert.equal(by(names.weak)['weakestTopic'], 'Matrices');
     assert.equal(by(names.quiet)['status'], 'inactive');
-    assert.equal(by(names.quiet)['reason'], 'No activity for 9 days');
+    assert.equal(by(names.quiet)['reason'], 'No quiz for 9 days');
     assert.equal(by(names.fresh)['status'], 'inactive');
-    assert.equal(by(names.fresh)['reason'], 'Has not started yet');
+    assert.equal(by(names.fresh)['reason'], 'Has not taken a quiz yet');
     assert.equal(by(names.fresh)['average'], null);
     assert.deepEqual(Object.keys(by(names.weak)).sort(), ['average', 'id', 'lastActiveDays', 'name', 'reason', 'status', 'trend', 'weakestTopic']);
   });
@@ -271,13 +340,14 @@ describe('what the teacher sees', () => {
 
 describe('analysis (pure)', () => {
   const now = new Date('2026-11-06T12:00:00Z');
-  const member = (id: string, subjects: Record<string, number>, daysAgo: number | null): MemberInput => ({
+  const member = (id: string, marks: Record<string, number>, daysAgo: number | null): MemberInput => ({
     id,
     name: id,
     joinedAt: new Date('2026-11-01T00:00:00Z'),
+    topics: Object.entries(marks).map(([name, percent]) => ({ id: name, name, correct: percent / 10, total: 10 })),
     performance: {
-      average: Object.keys(subjects).length ? Math.round(Object.values(subjects).reduce((a, b) => a + b, 0) / Object.keys(subjects).length) : null,
-      subjects,
+      average: Object.keys(marks).length ? 70 : null,
+      subjects: {},
       trend: 'flat',
       lastActiveAt: daysAgo === null ? null : new Date(now.getTime() - daysAgo * 86_400_000),
     },
@@ -288,6 +358,16 @@ describe('analysis (pure)', () => {
     assert.deepEqual(a.topics.map((t) => t.name), ['Low', 'Alpha', 'Zed']);
     assert.equal(a.summary.weakTopic?.name, 'Low');
     assert.equal(a.summary.strongTopic?.name, 'Zed');
+  });
+
+  it('does not let one student, or the only topic, speak for the class', () => {
+    const a = analyseClass([member('a', { Common: 70, Rare: 10 }, 0), member('b', { Common: 70 }, 0), member('c', { Common: 70 }, 0)], now);
+    assert.deepEqual(a.topics.map((t) => [t.name, t.attempted]), [['Rare', 1], ['Common', 3]]);
+    assert.deepEqual([a.summary.weakTopic, a.summary.strongTopic], [null, null]);
+  });
+
+  it('names no weak topic for a student who got everything right', () => {
+    assert.equal(analyseClass([member('a', { Sets: 100 }, 0)], now).students[0]?.weakestTopic, null);
   });
 
   it('handles a class of students who have not studied yet', () => {

@@ -63,4 +63,48 @@ export interface Card { id: string; front: string; back: string; quote: string |
 export interface StudyCard { id: string; front: string; back: string; quote: string | null; state: 'new' | 'due' }
 export interface Made { deck: Deck | null; created: Card[]; dropped: number; duplicates: number; mode: 'ai' | 'basic' }
 
+export interface ClassInfo { id: string; name: string; subject: string; studentCount: number }
+export interface TopicHeadline { name: string; average: number; belowCount: number }
+export interface ClassStudent {
+  id: string;
+  name: string;
+  average: number | null;
+  weakestTopic: string | null;
+  trend: 'up' | 'down' | 'flat';
+  lastActiveDays: number | null;
+  status: 'on_track' | 'attention' | 'inactive' | 'new';
+  reason: string | null;
+}
+export interface ClassDetail {
+  id: string;
+  name: string;
+  subject: string;
+  code: string;
+  createdAt: string;
+  summary: { studentCount: number; minForStats: number; classAverage: number | null; weakTopic: TopicHeadline | null; strongTopic: TopicHeadline | null };
+  topics: (TopicHeadline & { attempted: number })[];
+  students: ClassStudent[];
+}
+export interface JoinedClass { id: string; name: string; subject: string; teacherName: string; joinedAt: string }
+export interface ClassPreview { name: string; subject: string; teacherName: string; studentCount: number }
+/** What a form teacher's class is filed under. */
+export const ALL_SUBJECTS = 'All subjects';
+
+export interface Curriculum { levels: { id: Level; name: string }[]; subjects: { id: string; name: string }[] }
+export interface TopicCoverage { topicId: string; name: string; subject: string; level: string; questions: number; pending: number; toCheck: number; quizReady: boolean }
+export type DraftStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';
+export interface NumericCheck { expression: string; decimalPlaces: number }
+/** A question as staff see it: the correct answer is first. */
+export interface QuestionText { difficulty: Difficulty; prompt: string; options: string[]; explanation: string }
+export interface Draft extends QuestionText {
+  id: string;
+  numeric: NumericCheck | null;
+  check: { status: 'passed' | 'unchecked' | 'failed'; note: string };
+  source: 'ai' | 'teacher';
+  status: DraftStatus;
+  reviewNote: string;
+}
+export interface DraftPage { drafts: Draft[]; page: number; pages: number; total: number }
+export interface StarterQuestion extends QuestionText { id: string; checked: boolean }
+
 export interface Announcement { id: string; title: string; body: string; level: 'info' | 'important' }

@@ -7,24 +7,13 @@
  * Settings such as ANTHROPIC_API_KEY can go in apps/api/.env.
  */
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import EmbeddedPostgres from 'embedded-postgres';
+import { api, apiEnv, data, DB_PORT, root, WEB } from './dev-env.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const api = join(root, 'apps', 'api');
 const web = join(root, 'apps', 'web');
-const data = join(root, '.pgdata');
-const WEB = 'http://localhost:5173';
-const DB_PORT = 54330;
 if (existsSync(join(api, '.env'))) process.loadEnvFile(join(api, '.env'));
-
-mkdirSync(data, { recursive: true });
-// Encrypts two-factor secrets. Made once per computer; .pgdata is never committed.
-const secretFile = join(data, 'dev-secret');
-if (!existsSync(secretFile)) writeFileSync(secretFile, randomBytes(32).toString('base64url'), { mode: 0o600 });
 
 const postgres = new EmbeddedPostgres({
   databaseDir: join(data, 'dev'),
@@ -84,12 +73,7 @@ try {
 }
 
 const env = {
-  NODE_ENV: 'development',
-  PORT: '3000',
-  DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/m3ta`,
-  APP_SECRET: readFileSync(secretFile, 'utf8'),
-  ALLOWED_ORIGINS: `${WEB},http://localhost:3000`,
-  PUBLIC_URL: WEB,
+  ...apiEnv,
   // The built website, when there is one, is also served by the API at port 3000, exactly as when deployed.
   ...(existsSync(join(web, 'dist', 'index.html')) ? { FRONTEND_DIR: join(web, 'dist') } : { FRONTEND_DIR: undefined }),
 };

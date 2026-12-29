@@ -5,6 +5,7 @@ import { isUniqueViolation } from '../../platform/db.js';
 import { conflict, notFound, rateLimited, validation } from '../../platform/errors.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import type { AuthApi } from '../auth/index.js';
+import type { CurriculumApi } from '../curriculum/index.js';
 import type { QuizzesApi } from '../quizzes/index.js';
 import { analyseClass, type ClassAnalysis } from './analysis.js';
 
@@ -14,11 +15,14 @@ const MAX_CLASSES_PER_TEACHER = 50;
 const MAX_STUDENTS_PER_CLASS = 500;
 const MAX_JOINED_PER_STUDENT = 20;
 
+/** For form teachers: a class that follows every subject. */
+export const ALL_SUBJECTS = 'All subjects';
+
 const noControlChars = (s: string): boolean => !/[\u0000-\u001f\u007f]/.test(s);
-export const createBody = z.object({
+export const nameBody = z.object({
   name: z.string().trim().min(2, 'Enter a class name (at least 2 characters).').max(60, 'Keep the class name under 60 characters.').refine(noControlChars, 'No control characters, please.'),
-  subject: z.string().trim().min(2, 'Enter a subject (at least 2 characters).').max(40, 'Keep the subject under 40 characters.').refine(noControlChars, 'No control characters, please.'),
 });
+export const createBody = nameBody.extend({ subject: z.string().trim().min(1, 'Choose a subject.').max(40) });
 export const codeBody = z.object({ code: z.string().min(1).max(40) });
 
 /** XXXX-XXXX for display. */
@@ -51,6 +55,7 @@ export class ClassesService {
     private readonly limiter: RateLimiter,
     private readonly auth: AuthApi,
     private readonly quizzes: QuizzesApi,
+    private readonly curriculum: Pick<CurriculumApi, 'list'>,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -82,6 +87,10 @@ export class ClassesService {
   }
 
   async create(teacherId: string, input: { name: string; subject: string }) {
+    // The subject decides which results the teacher can see, so it must be one that quizzes are filed under.
+    if (input.subject !== ALL_SUBJECTS && !(await this.curriculum.list()).subjects.some((s) => s.name === input.subject)) {
+      throw validation('Choose a subject from the list.', { subject: 'Choose a subject from the list.' });
+    }
     const gate = await this.limiter.hit(`class:create:${teacherId}`, 20, 3600);
     if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
     const owned = (await this.db.first<{ n: number }>('SELECT count(*) AS n FROM classes WHERE teacher_id = $1', [teacherId]))?.n ?? 0;
@@ -110,12 +119,36 @@ export class ClassesService {
     const cls = await this.ownClass(teacherId, classId);
     const members = await this.db.query<{ student_id: string; joined_at: Date }>('SELECT student_id, joined_at FROM class_members WHERE class_id = $1', [cls.id]);
     const ids = members.map((m) => m.student_id);
-    const [names, performance] = await Promise.all([this.auth.userNames(ids), this.quizzes.performance(ids)]);
+    // Students agreed to share this subject when they joined, and nothing more.
+    const subject = cls.subject === ALL_SUBJECTS ? null : cls.subject;
+    const [names, performance, topics] = await Promise.all([this.auth.userNames(ids), this.quizzes.performance(ids, subject), this.quizzes.topicMarks(ids, subject)]);
     const analysis: ClassAnalysis = analyseClass(
-      members.map((m) => ({ id: m.student_id, name: names.get(m.student_id) ?? 'Former student', joinedAt: m.joined_at, performance: performance.get(m.student_id) })),
+      members.map((m) => ({ id: m.student_id, name: names.get(m.student_id) ?? 'Former student', joinedAt: m.joined_at, performance: performance.get(m.student_id), topics: topics.get(m.student_id) ?? [] })),
       this.now(),
     );
     return { id: cls.id, name: cls.name, subject: cls.subject, code: formatCode(cls.code), createdAt: cls.created_at.toISOString(), ...analysis };
+  }
+
+  /** The subject cannot change: it is what the students agreed to share. */
+  async rename(teacherId: string, classId: string, name: string): Promise<{ id: string; name: string }> {
+    const cls = await this.ownClass(teacherId, classId);
+    await this.db.query('UPDATE classes SET name = $2 WHERE id = $1', [cls.id, name]);
+    return { id: cls.id, name };
+  }
+
+  /** Ends the class for everyone. Students keep their accounts and results. */
+  async remove(teacherId: string, classId: string): Promise<{ ok: true }> {
+    const cls = await this.ownClass(teacherId, classId);
+    await this.db.query('DELETE FROM classes WHERE id = $1', [cls.id]);
+    return { ok: true };
+  }
+
+  async removeStudent(teacherId: string, classId: string, studentId: string): Promise<{ ok: true }> {
+    const cls = await this.ownClass(teacherId, classId);
+    if (!z.string().uuid().safeParse(studentId).success) throw notFound('That student is not in this class.');
+    const gone = await this.db.first('DELETE FROM class_members WHERE class_id = $1 AND student_id = $2 RETURNING 1 AS ok', [cls.id, studentId]);
+    if (!gone) throw notFound('That student is not in this class.');
+    return { ok: true };
   }
 
   async regenerateCode(teacherId: string, classId: string): Promise<{ code: string }> {

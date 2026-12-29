@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { loadConfig } from '../src/platform/config.js';
 import { enqueue, JobRunner } from '../src/platform/jobs.js';
 import { silentLogger } from '../src/platform/logger.js';
+import { createDatabase } from '../src/platform/db.js';
 import { discoverMigrations, migrate } from '../src/platform/migrate.js';
 import { RateLimiter } from '../src/platform/rate-limit.js';
 import { startWorld, TEST_DB_URL, type TestWorld } from './helpers.js';
@@ -12,6 +13,24 @@ before(async () => {
   w = await startWorld();
 });
 after(async () => w.close());
+
+describe('a brand-new database', () => {
+  it('can be set up by the API and the worker at the same moment', async () => {
+    const name = `m3ta_first_start_${process.pid}`;
+    await w.db.query(`CREATE DATABASE ${name}`);
+    const url = new URL(TEST_DB_URL);
+    url.pathname = `/${name}`;
+    const starters = Array.from({ length: 4 }, () => createDatabase(url.href, { max: 1 }));
+    try {
+      await Promise.all(starters.map((db) => db.query('SELECT 1')));
+      const ran = await Promise.all(starters.map((db) => migrate(db)));
+      assert.equal(ran.filter((r) => r.length > 0).length, 1, 'only one of them does the work');
+    } finally {
+      await Promise.all(starters.map((db) => db.close()));
+      await w.db.query(`DROP DATABASE ${name}`);
+    }
+  });
+});
 
 describe('job queue', () => {
   it('runs a job once, wipes its payload, and marks it done', async () => {

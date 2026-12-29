@@ -43,12 +43,12 @@ export function discoverMigrations(srcRoot: string = join(here, '..')): Migratio
 }
 
 export async function migrate(db: Db, srcRoot?: string): Promise<string[]> {
-  await db.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
-    owner text NOT NULL, name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (owner, name))`);
-  // One migrator at a time, even when several app instances start together.
+  // One migrator at a time, even when several app instances start together. The lock comes before anything is created.
   return db.tx(async (tx) => {
     await tx.query('SELECT pg_advisory_xact_lock(7243001)');
+    await tx.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+      owner text NOT NULL, name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (owner, name))`);
     const applied = new Map((await tx.query<{ owner: string; name: string; checksum: string }>('SELECT owner, name, checksum FROM schema_migrations')).map((r) => [`${r.owner}/${r.name}`, r.checksum]));
     const ran: string[] = [];
     for (const m of discoverMigrations(srcRoot)) {

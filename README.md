@@ -21,10 +21,16 @@ Password-reset e-mails are printed in the terminal instead of being sent.
 The tutor answers from built-in rules until it has a key: put `TUTOR_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` in
 `apps/api/.env`. That file is never committed.
 
+## Make a teacher account
+
+The website only makes student accounts. While `npm run dev` is running, open a second terminal and run:
+
+    npm run account
+
+It asks for the role, name, email and password. On a server, use `apps/api/scripts/create-user.ts` instead.
+
 ## Check it
 
     npm run typecheck
     npm test
     npm run build
-
-Teacher and admin accounts are made from the command line: see `apps/api/scripts/create-user.ts`.

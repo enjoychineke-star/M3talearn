@@ -11,7 +11,7 @@ import type { RateLimiter } from '../../platform/rate-limit.js';
 import type { CurriculumApi } from '../curriculum/index.js';
 import type { QuizzesApi } from '../quizzes/index.js';
 import { QUIZ_LENGTH } from '../quizzes/index.js';
-import { AuthoringService, coverageQuery, draftBody, generateBody, listQuery, reviewBody, withdrawBody } from './service.js';
+import { AuthoringService, bankBody, bankQuery, coverageQuery, draftBody, generateBody, listQuery, reviewBody, withdrawBody } from './service.js';
 import { AnthropicQuestionWriter, UnavailableWriter, type QuestionWriter } from './writer.js';
 
 const idParams = z.object({ id: z.string().min(1).max(64) });
@@ -37,7 +37,7 @@ export function createAuthoring(deps: {
   db: Db;
   limiter: RateLimiter;
   guard: Guard;
-  quizzes: Pick<QuizzesApi, 'publishQuestion' | 'retireQuestion' | 'questionCounts'>;
+  quizzes: Pick<QuizzesApi, 'publishQuestion' | 'retireQuestion' | 'questionIds' | 'bank'>;
   curriculum: Pick<CurriculumApi, 'find' | 'list'>;
   config: AuthoringConfig;
   provider: TutorConfig;
@@ -50,7 +50,7 @@ export function createAuthoring(deps: {
     db: deps.db,
     limiter: deps.limiter,
     writer: deps.writer ?? writerFor(deps.provider),
-    quizzes: { publishQuestion: deps.quizzes.publishQuestion, retireQuestion: deps.quizzes.retireQuestion, questionCounts: deps.quizzes.questionCounts, quizLength: QUIZ_LENGTH },
+    quizzes: { publishQuestion: deps.quizzes.publishQuestion, retireQuestion: deps.quizzes.retireQuestion, questionIds: deps.quizzes.questionIds, bank: deps.quizzes.bank, quizLength: QUIZ_LENGTH },
     curriculum: deps.curriculum,
     config: deps.config,
     provider: deps.provider,
@@ -76,6 +76,11 @@ export function createAuthoring(deps: {
       });
       app.get('/api/authoring/drafts', staff, async (request) => service.list(principalOf(request).userId, parse(listQuery, request.query)));
       app.get('/api/authoring/coverage', staff, async (request) => ({ topics: await service.coverage(parse(coverageQuery, request.query)) }));
+      app.get('/api/authoring/bank', staff, async (request) => ({ questions: await service.starters(parse(bankQuery, request.query).topicId) }));
+      app.post('/api/authoring/bank/:id', staff, async (request) => {
+        const { id } = parse(idParams, request.params);
+        return service.decideStarter(principalOf(request).userId, id, parse(bankBody, request.body));
+      });
       app.post('/api/authoring/drafts/:id/review', staff, async (request) => {
         const { id } = parse(idParams, request.params);
         return service.review(principalOf(request).userId, id, parse(reviewBody, request.body));

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { api, ApiError, messageOf } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Level, SignIn } from '../lib/types';
@@ -12,6 +12,7 @@ import { Panel } from './AuthLayout';
 export const MIN_PASSWORD = 10;
 
 export function SignUp() {
+  const from = useLocation().state as unknown;
   useTitle('Create your account');
   const { signedIn } = useSession();
   const [name, setName] = useState('');
@@ -46,7 +47,7 @@ export function SignUp() {
 
   return (
     <Panel>
-      <Link className="back-link" to="/login"><Icon name="i-arrow-left" /> Back to sign in</Link>
+      <Link className="back-link" to="/login" state={from}><Icon name="i-arrow-left" /> Back to sign in</Link>
       <header className="panel__head">
         <h1 tabIndex={-1}>Create your account</h1>
         <p>Pick your class and we'll show you the right topics.</p>

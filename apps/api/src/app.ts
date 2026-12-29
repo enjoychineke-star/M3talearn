@@ -55,7 +55,7 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
   const curriculum = createCurriculum({ db, guard: auth.guard });
   await curriculum.sync();
   const quizzes = createQuizzes({ db, limiter, guard: auth.guard });
-  const classes = createClasses({ db, limiter, guard: auth.guard, auth: auth.api, quizzes: quizzes.api });
+  const classes = createClasses({ db, limiter, guard: auth.guard, auth: auth.api, quizzes: quizzes.api, curriculum: curriculum.api });
 
   const clock = deps.now ? () => new Date(deps.now?.() ?? Date.now()) : undefined;
   const planner = createPlanner({ db, limiter, guard: auth.guard, quizzes: quizzes.api, ...(clock ? { now: clock } : {}) });

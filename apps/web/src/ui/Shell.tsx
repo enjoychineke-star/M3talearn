@@ -24,10 +24,11 @@ const NAV: Readonly<Record<Role, readonly NavItem[]>> = {
     { to: '/tutor', label: 'AI Tutor', icon: 'i-tutor' },
     { to: '/notes', label: 'Notes', icon: 'i-notes' },
     { to: '/flashcards', label: 'Flashcards', icon: 'i-cards' },
+    { to: '/classes', label: 'My classes', icon: 'i-class' },
     SETTINGS,
   ],
-  teacher: [{ to: '/dashboard', label: 'Teacher dashboard', icon: 'i-class' }, SETTINGS],
-  admin: [{ to: '/dashboard', label: 'Admin dashboard', icon: 'i-admin' }, SETTINGS],
+  teacher: [{ to: '/dashboard', label: 'Teacher dashboard', icon: 'i-class' }, { to: '/questions', label: 'Question bank', icon: 'i-quiz' }, SETTINGS],
+  admin: [{ to: '/questions', label: 'Question bank', icon: 'i-quiz' }, SETTINGS],
 };
 
 const DISMISSED = 'm3ta.announcements.dismissed';

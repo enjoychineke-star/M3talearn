@@ -4,8 +4,9 @@ import type { Db } from '../../platform/db.js';
 import { parse, principalOf, type Guard } from '../../platform/http.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import type { AuthApi } from '../auth/index.js';
+import type { CurriculumApi } from '../curriculum/index.js';
 import type { QuizzesApi } from '../quizzes/index.js';
-import { ClassesService, codeBody, createBody } from './service.js';
+import { ClassesService, codeBody, createBody, nameBody } from './service.js';
 
 /**
  * Classes module: teachers create classes, students join with a code, teachers see how the class is doing.
@@ -23,9 +24,10 @@ export interface ClassesModule {
 }
 
 const idParams = z.object({ id: z.string().min(1).max(64) });
+const memberParams = idParams.extend({ studentId: z.string().min(1).max(64) });
 
-export function createClasses(deps: { db: Db; limiter: RateLimiter; guard: Guard; auth: AuthApi; quizzes: QuizzesApi; now?: () => Date }): ClassesModule {
-  const service = new ClassesService(deps.db, deps.limiter, deps.auth, deps.quizzes, deps.now);
+export function createClasses(deps: { db: Db; limiter: RateLimiter; guard: Guard; auth: AuthApi; quizzes: QuizzesApi; curriculum: Pick<CurriculumApi, 'list'>; now?: () => Date }): ClassesModule {
+  const service = new ClassesService(deps.db, deps.limiter, deps.auth, deps.quizzes, deps.curriculum, deps.now);
   return {
     api: { teacherSummaries: (ids) => service.teacherSummaries(ids) },
     registerRoutes(app) {
@@ -35,6 +37,12 @@ export function createClasses(deps: { db: Db; limiter: RateLimiter; guard: Guard
       app.get('/api/teacher/classes', teacher, async (request) => service.teacherList(principalOf(request).userId));
       app.post('/api/teacher/classes', teacher, async (request) => service.create(principalOf(request).userId, parse(createBody, request.body)));
       app.get('/api/teacher/classes/:id', teacher, async (request) => service.detail(principalOf(request).userId, parse(idParams, request.params).id));
+      app.put('/api/teacher/classes/:id', teacher, async (request) => service.rename(principalOf(request).userId, parse(idParams, request.params).id, parse(nameBody, request.body).name));
+      app.delete('/api/teacher/classes/:id', teacher, async (request) => service.remove(principalOf(request).userId, parse(idParams, request.params).id));
+      app.delete('/api/teacher/classes/:id/students/:studentId', teacher, async (request) => {
+        const { id, studentId } = parse(memberParams, request.params);
+        return service.removeStudent(principalOf(request).userId, id, studentId);
+      });
       app.post('/api/teacher/classes/:id/code', teacher, async (request) => service.regenerateCode(principalOf(request).userId, parse(idParams, request.params).id));
 
       app.get('/api/classes', student, async (request) => service.studentList(principalOf(request).userId));

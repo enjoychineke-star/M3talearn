@@ -80,14 +80,14 @@ npm run typecheck # strict TypeScript, no `any`
 |---|---|
 | auth | `POST /api/auth/register` · `login` · `2fa/verify` · `logout` · `password/forgot` · `password/reset` · `2fa/setup` · `2fa/enable` · `2fa/disable` · `GET /api/me` |
 | quizzes | `GET /api/quizzes/topics` · `POST /api/quizzes` · `POST /api/quizzes/:id/answer` |
-| classes | `GET/POST /api/teacher/classes` · `GET /api/teacher/classes/:id` · `POST /api/teacher/classes/:id/code` · `GET /api/classes` · `POST /api/classes/preview` · `POST /api/classes/join` · `DELETE /api/classes/:id` |
+| classes | `GET/POST /api/teacher/classes` · `GET /api/teacher/classes/:id` · `PUT/DELETE /api/teacher/classes/:id` · `DELETE /api/teacher/classes/:id/students/:studentId` · `POST /api/teacher/classes/:id/code` · `GET /api/classes` · `POST /api/classes/preview` · `POST /api/classes/join` · `DELETE /api/classes/:id` |
 | admin (admins only) | `GET /api/admin/overview` · `schools` · `teachers` · `students` · `subscriptions` (search, filter, sort and page on the server, 20 per page) · `school-options` · `POST /api/admin/{schools\|teachers\|students}/:id/status` · `GET revenue` · `GET reports/:type?range=` · `GET/POST announcements` · `POST announcements/:id/withdraw` · `GET audit` |
 | admin (students and teachers) | `GET /api/announcements`: the banners meant for the signed-in person (everyone, their role, or their school) |
 | insights (students) | `GET /api/dashboard/overview?tz=` · `POST /api/dashboard/focus/:id?tz=` · `GET /api/analytics?tz=` |
 | curriculum (anyone signed in) | `GET /api/curriculum?subject=&level=`: subjects and topics for JSS 1 to SS 3 |
 | planner (students) | `GET /api/planner/current?tz=` · `POST /api/planner/generate?tz=` · `POST /api/planner/sessions/:id` (tick or un-tick) |
 | tutor (students) | `POST /api/tutor/messages`: streams the answer as `application/x-ndjson`. Add `mistake: {quizId, position}` to ask "why was my answer wrong?" |
-| authoring (teachers and admins) | `POST /api/authoring/generate` (AI writes drafts) · `POST /api/authoring/drafts` (write one yourself) · `GET /api/authoring/drafts?status=&topicId=&page=` · `POST /api/authoring/drafts/:id/review` (approve, with optional edits, or reject) · `POST /api/authoring/drafts/:id/withdraw` · `GET /api/authoring/coverage?subject=&level=` |
+| authoring (teachers and admins) | `POST /api/authoring/generate` (AI writes drafts) · `POST /api/authoring/drafts` (write one yourself) · `GET /api/authoring/drafts?status=&topicId=&page=` · `POST /api/authoring/drafts/:id/review` (approve, with optional edits, or reject) · `POST /api/authoring/drafts/:id/withdraw` · `GET /api/authoring/coverage?subject=&level=` · `GET /api/authoring/bank?topicId=` and `POST /api/authoring/bank/:id` (check or withdraw the questions M3taLearn started with) |
 | notes (students) | `GET/POST /api/notes` · `GET/PUT/DELETE /api/notes/:id` |
 | flashcards (students) | `GET/POST /api/flashcards/decks` · `GET/PUT/DELETE /api/flashcards/decks/:id` · `POST /api/flashcards/decks/:id/cards` · `PUT/DELETE /api/flashcards/cards/:id` · `POST /api/flashcards/generate` (cards from a note) · `GET /api/flashcards/decks/:id/study?limit=` · `POST /api/flashcards/cards/:id/review` |
 | notifications | no HTTP; password-reset, password-changed and two-factor e-mails through the job queue |
@@ -195,7 +195,7 @@ A student who answers a quiz question wrongly can ask the tutor why. The quiz pa
 
 Questions come from AI or from a teacher, are checked by code, and wait in a queue. **Nothing reaches a student until a
 teacher or admin approves it.** Approving hands the question to the quizzes module (`publishQuestion`, id `q-<draftId>`, so
-approving twice cannot add it twice). The page is `questions.html` ("Question bank" in the teacher and admin sidebar).
+approving twice cannot add it twice). The page is `/questions` ("Question bank" in the teacher and admin sidebar).
 
 - **Writing.** `POST /api/authoring/generate` asks the writer (behind the `QuestionWriter` interface, like the tutor's model)
   for 1 to 8 questions on one curriculum topic. With no provider configured it answers `503` and teachers can still write
@@ -311,7 +311,7 @@ npm run school -- cancel --subscription <id>
 - **CSRF:** `SameSite=Lax`, JSON-only bodies, and every state-changing request must come from an origin in `ALLOWED_ORIGINS`.
 - **Roles:** every route is guarded. Wrong role is 403. A teacher asking for another teacher's class, or a student asking for another student's quiz, gets 404, the same as a missing one.
 - **Quiz integrity:** answers are never sent with questions; confidence and subject averages are written only by the evaluator; answers are serialised per quiz so a double-click cannot count twice; the browser's reported thinking time can only lower, never raise, the server's own measurement.
-- **Privacy:** teachers see quiz scores, weak topics and last-active dates only. Class numbers are withheld until 3 students have joined. No e-mails are returned to teachers.
+- **Privacy:** teachers see quiz scores, weak topics and last-quiz dates, and only for the class's own subject (a class on "All subjects" sees all of them). A class's subject cannot be changed, because students agreed to share that one. Class numbers are withheld until 3 students have joined. No e-mails are returned to teachers.
 - **E-mail:** queued in the same transaction as the change (no lost or phantom mails), plain text only, one-time links wiped from the job row once sent.
 - **Admins:** the dashboard is admin-only on every route, cannot suspend other admins, and logs every change and export. **Two-factor is available but not yet required for admin accounts; make it mandatory before launch.**
 - **Known gaps to close before launch:** e-mail verification at sign-up, account-deletion/export (GDPR/NDPR), an audit log, and a Content-Security-Policy *header* (the pages already carry a CSP meta tag).

@@ -45,6 +45,23 @@ export interface StudentPerformance {
   readonly lastActiveAt: Date | null;
 }
 
+/** How many questions on one topic a student has answered, and got right. */
+export interface TopicMarks {
+  readonly id: string;
+  readonly name: string;
+  readonly correct: number;
+  readonly total: number;
+}
+
+/** A question in the bank, as staff see it. The correct answer is first. */
+export interface BankQuestion {
+  readonly id: string;
+  readonly difficulty: Difficulty;
+  readonly prompt: string;
+  readonly options: readonly string[];
+  readonly explanation: string;
+}
+
 /** One finished quiz, as other modules see it. */
 export interface HistoryAttempt {
   readonly topicId: string;
@@ -99,6 +116,9 @@ export interface NewQuestion {
 
 /** A topic can be quizzed once it has enough questions to fill a quiz. */
 const QUIZZABLE = `id IN (SELECT topic_id FROM questions WHERE active GROUP BY topic_id HAVING count(*) >= ${QUIZ_LENGTH})`;
+
+/** Quizzes in one subject, or in any when $2 is null. */
+const IN_SUBJECT = '($2::text IS NULL OR topic_id IN (SELECT id FROM topics WHERE subject = $2))';
 
 /** Topics of the student's class, or everything when $1 is null. */
 const IN_CLASS = '($1::text[] IS NULL OR level IS NULL OR level = ANY($1))';
@@ -223,19 +243,19 @@ export class QuizService {
   }
 
   /** For other modules: how each student is doing, from their quiz history. */
-  async performance(userIds: readonly string[]): Promise<Map<string, StudentPerformance>> {
+  async performance(userIds: readonly string[], subject: string | null = null): Promise<Map<string, StudentPerformance>> {
     const ids = [...new Set(userIds)];
     const out = new Map<string, StudentPerformance>();
     if (ids.length === 0) return out;
     const [subjects, recent, active] = await Promise.all([
-      this.db.query<{ user_id: string; subject: string; score: number }>('SELECT user_id, subject, score FROM student_subjects WHERE user_id = ANY($1::uuid[])', [ids]),
+      this.db.query<{ user_id: string; subject: string; score: number }>('SELECT user_id, subject, score FROM student_subjects WHERE user_id = ANY($1::uuid[]) AND ($2::text IS NULL OR subject = $2)', [ids, subject]),
       this.db.query<{ user_id: string; percent: number; rn: number }>(
         `SELECT user_id, percent, rn FROM (
            SELECT user_id, percent, row_number() OVER (PARTITION BY user_id ORDER BY finished_at DESC) AS rn
-             FROM quiz_attempts WHERE status = 'done' AND user_id = ANY($1::uuid[])) t WHERE rn <= 6`,
-        [ids],
+             FROM quiz_attempts WHERE status = 'done' AND user_id = ANY($1::uuid[]) AND ${IN_SUBJECT}) t WHERE rn <= 6`,
+        [ids, subject],
       ),
-      this.db.query<{ user_id: string; last: Date }>('SELECT user_id, max(coalesce(finished_at, started_at)) AS last FROM quiz_attempts WHERE user_id = ANY($1::uuid[]) GROUP BY user_id', [ids]),
+      this.db.query<{ user_id: string; last: Date }>(`SELECT user_id, max(coalesce(finished_at, started_at)) AS last FROM quiz_attempts WHERE user_id = ANY($1::uuid[]) AND ${IN_SUBJECT} GROUP BY user_id`, [ids, subject]),
     ]);
     for (const id of ids) {
       const mine = subjects.filter((s) => s.user_id === id);
@@ -257,6 +277,21 @@ export class QuizService {
         lastActiveAt: active.find((a) => a.user_id === id)?.last ?? null,
       });
     }
+    return out;
+  }
+
+  /** For classes: each student's marks in every topic they have finished a quiz on, in one subject or in all. */
+  async topicMarks(userIds: readonly string[], subject: string | null): Promise<Map<string, TopicMarks[]>> {
+    const out = new Map<string, TopicMarks[]>();
+    if (userIds.length === 0) return out;
+    const rows = await this.db.query<{ user_id: string; id: string; name: string; correct: number; total: number }>(
+      `SELECT a.user_id, t.id, t.name, (count(*) FILTER (WHERE qa.correct))::int AS correct, count(*)::int AS total
+         FROM quiz_attempts a JOIN quiz_answers qa ON qa.attempt_id = a.id JOIN topics t ON t.id = a.topic_id
+        WHERE a.status = 'done' AND a.user_id = ANY($1::uuid[]) AND ($2::text IS NULL OR t.subject = $2)
+        GROUP BY a.user_id, t.id`,
+      [[...new Set(userIds)], subject],
+    );
+    for (const { user_id, ...marks } of rows) out.set(user_id, [...(out.get(user_id) ?? []), marks]);
     return out;
   }
 
@@ -311,12 +346,15 @@ export class QuizService {
     return Boolean(row);
   }
 
-  /** For authoring: how many questions each topic has. Topics with none are left out. */
-  async questionCounts(topicIds: readonly string[]): Promise<Map<string, number>> {
-    if (topicIds.length === 0) return new Map();
-    const rows = await this.db.query<{ topic_id: string; n: number }>('SELECT topic_id, count(*)::int AS n FROM questions WHERE active AND topic_id = ANY($1::text[]) GROUP BY topic_id', [topicIds.map(storedTopic)]);
-    const counts = new Map(rows.map((r) => [r.topic_id, r.n]));
-    return new Map(topicIds.flatMap((id) => { const n = counts.get(storedTopic(id)); return n === undefined ? [] : [[id, n] as const]; }));
+  /** For authoring: the ids of the questions students can get, by topic. */
+  async questionIds(topicIds: readonly string[]): Promise<Map<string, string[]>> {
+    const rows = await this.db.query<{ id: string; topic_id: string }>('SELECT id, topic_id FROM questions WHERE active AND topic_id = ANY($1::text[])', [topicIds.map(storedTopic)]);
+    return new Map(topicIds.map((id) => [id, rows.filter((r) => r.topic_id === storedTopic(id)).map((r) => r.id)]));
+  }
+
+  /** For authoring: the questions students can get on one topic, with their answers. Staff only. */
+  bank(topicId: string): Promise<BankQuestion[]> {
+    return this.db.query<BankQuestion>('SELECT id, difficulty, prompt, options, explanation FROM questions WHERE active AND topic_id = $1 ORDER BY difficulty, id', [storedTopic(topicId)]);
   }
 
   /** For other modules: the student's finished quizzes and how each one moved their numbers. */

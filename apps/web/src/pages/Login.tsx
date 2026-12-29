@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { api, ApiError, messageOf } from '../lib/api';
 import { useSession } from '../lib/session';
 import { localStore } from '../lib/store';
@@ -12,6 +12,7 @@ import { TwoFactor } from './TwoFactor';
 const REMEMBERED = 'm3ta.auth.email';
 
 export function Login() {
+  const from = useLocation().state as unknown;
   useTitle('Sign in');
   const { signedIn } = useSession();
   const [email, setEmail] = useState(() => localStore.get(REMEMBERED) ?? '');
@@ -68,7 +69,7 @@ export function Login() {
         <Submit busy={busy}>Sign in</Submit>
       </form>
       <div className="divider" role="separator"><span>new to M3taLearn?</span></div>
-      <Link className="btn btn--secondary btn--block" to="/signup">Create a free account</Link>
+      <Link className="btn btn--secondary btn--block" to="/signup" state={from}>Create a free account</Link>
     </Panel>
   );
 }

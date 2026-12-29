@@ -4,10 +4,10 @@ import type { Db } from '../../platform/db.js';
 import { parse, principalOf, type Guard } from '../../platform/http.js';
 import type { Level } from '../../platform/levels.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
-import { answerBody, QuizService, type Mistake, type NewQuestion, type QuizHistory, type StudentPerformance } from './service.js';
+import { answerBody, QuizService, type BankQuestion, type TopicMarks, type Mistake, type NewQuestion, type QuizHistory, type StudentPerformance } from './service.js';
 
 export { HISTORY_DAYS } from './service.js';
-export type { HistoryAttempt, Mistake, NewQuestion, QuizHistory, StudentPerformance } from './service.js';
+export type { BankQuestion, TopicMarks, HistoryAttempt, Mistake, NewQuestion, QuizHistory, StudentPerformance } from './service.js';
 export { QUIZ_LENGTH, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE } from './evaluator.js';
 
 /**
@@ -16,8 +16,10 @@ export { QUIZ_LENGTH, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE } from './eval
  * this interface.
  */
 export interface QuizzesApi {
-  /** Average, per-subject scores, trend and last activity for each student (students with no quizzes get nulls). */
-  performance(userIds: readonly string[]): Promise<Map<string, StudentPerformance>>;
+  /** Average, per-subject scores, trend and last quiz for each student (nulls without quizzes), in every subject or only one. */
+  performance(userIds: readonly string[], subject?: string | null): Promise<Map<string, StudentPerformance>>;
+  /** Each student's marks per topic, in one subject or (null) in all. Students with none are left out. */
+  topicMarks(userIds: readonly string[], subject: string | null): Promise<Map<string, TopicMarks[]>>;
   /** One student's finished quizzes (last 400 days), current numbers and per-topic accuracy. `topics` are those of their class. */
   history(userId: string, now: Date, level?: Level | null): Promise<QuizHistory>;
   /** The topics a student can be quizzed on (those with enough questions to fill a quiz). */
@@ -28,8 +30,10 @@ export interface QuizzesApi {
   publishQuestion(question: NewQuestion): Promise<void>;
   /** Takes a question out of use without deleting it. Returns false when there is no such question. */
   retireQuestion(id: string): Promise<boolean>;
-  /** How many questions each topic has; topics with none are left out. */
-  questionCounts(topicIds: readonly string[]): Promise<Map<string, number>>;
+  /** The ids of the questions students can get, for each topic. */
+  questionIds(topicIds: readonly string[]): Promise<Map<string, string[]>>;
+  /** The questions students can get on one topic, with their answers. Never for students. */
+  bank(topicId: string): Promise<BankQuestion[]>;
 }
 
 export interface QuizzesModule {
@@ -42,12 +46,13 @@ const startBody = z.object({ topicId: z.string().min(1).max(60) });
 export function createQuizzes(deps: { db: Db; limiter: RateLimiter; guard: Guard }): QuizzesModule {
   const service = new QuizService(deps.db, deps.limiter);
   return {
-    api: { performance: (ids) => service.performance(ids), history: (userId, now, level) => service.history(userId, now, level),
+    api: { performance: (ids, subject) => service.performance(ids, subject), topicMarks: (ids, subject) => service.topicMarks(ids, subject), history: (userId, now, level) => service.history(userId, now, level),
       topics: () => service.topics(),
       mistake: (userId, quizId, position) => service.mistake(userId, quizId, position),
       publishQuestion: (question) => service.publishQuestion(question),
       retireQuestion: (id) => service.retireQuestion(id),
-      questionCounts: (ids) => service.questionCounts(ids),
+      questionIds: (ids) => service.questionIds(ids),
+      bank: (topicId) => service.bank(topicId),
     },
     registerRoutes(app) {
       const student = { preHandler: deps.guard('student') };

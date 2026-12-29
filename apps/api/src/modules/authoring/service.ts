@@ -8,7 +8,7 @@ import { conflict, notFound, rateLimited, unavailable, validation } from '../../
 import type { Logger } from '../../platform/logger.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import type { CurriculumApi, TopicInfo } from '../curriculum/index.js';
-import type { QuizzesApi } from '../quizzes/index.js';
+import type { BankQuestion, QuizzesApi } from '../quizzes/index.js';
 import { checkDraft, draftSchema, numericSchema, promptKey, type DraftInput, type NumericCheck } from './checks.js';
 import { UnavailableWriter, type QuestionWriter, type WriteRequest } from './writer.js';
 
@@ -56,6 +56,14 @@ export const reviewBody = z.object({
 export type ReviewBody = z.infer<typeof reviewBody>;
 
 export const withdrawBody = z.object({ note: z.string().trim().max(500).default('') });
+
+export const bankQuery = z.object({ topicId: TOPIC_ID });
+export const bankBody = z.object({ topicId: TOPIC_ID, decision: z.enum(['confirm', 'withdraw']), note: z.string().trim().max(500).default('') });
+
+/** A question M3taLearn started with. It is live; `checked` says whether a teacher has confirmed it. */
+export interface StarterView extends BankQuestion {
+  readonly checked: boolean;
+}
 
 export interface DraftView {
   readonly id: string;
@@ -109,6 +117,8 @@ export interface CoverageRow {
   readonly questions: number;
   /** Drafts waiting for a decision. */
   readonly pending: number;
+  /** Starter questions that no teacher has looked at yet. */
+  readonly toCheck: number;
   /** True when there are enough questions for a student to take a quiz on this topic. */
   readonly quizReady: boolean;
 }
@@ -117,7 +127,7 @@ export interface AuthoringDeps {
   readonly db: Db;
   readonly limiter: RateLimiter;
   readonly writer: QuestionWriter;
-  readonly quizzes: Pick<QuizzesApi, 'publishQuestion' | 'retireQuestion' | 'questionCounts'> & { readonly quizLength: number };
+  readonly quizzes: Pick<QuizzesApi, 'publishQuestion' | 'retireQuestion' | 'questionIds' | 'bank'> & { readonly quizLength: number };
   readonly curriculum: Pick<CurriculumApi, 'find' | 'list'>;
   readonly config: AuthoringConfig;
   /** The AI provider's deadline and name, shared with the tutor. */
@@ -126,6 +136,9 @@ export interface AuthoringDeps {
   readonly now: () => Date;
   readonly breaker?: CircuitBreaker;
 }
+
+/** Questions approved here are published as "q-<draft id>". The rest came with M3taLearn. */
+const isStarter = (questionId: string): boolean => !questionId.startsWith('q-');
 
 const isUniqueViolation = (error: unknown): boolean => typeof error === 'object' && error !== null && Reflect.get(error, 'code') === '23505';
 
@@ -352,19 +365,40 @@ export class AuthoringService {
     });
   }
 
+  /** The live questions on a topic that did not come through the queue, for a teacher to check. */
+  async starters(topicId: string): Promise<StarterView[]> {
+    await this.topicOrThrow(topicId);
+    const [bank, checked] = await Promise.all([this.deps.quizzes.bank(topicId), this.checkedIds()]);
+    return bank.filter((q) => isStarter(q.id)).map((q) => ({ ...q, checked: checked.has(q.id) }));
+  }
+
+  /** Records that a teacher found a starter question right, or takes it out of the quizzes. */
+  async decideStarter(reviewerId: string, id: string, body: z.infer<typeof bankBody>): Promise<{ ok: true }> {
+    if (!(await this.starters(body.topicId)).some((q) => q.id === id)) throw notFound('No such question.');
+    if (body.decision === 'withdraw') await this.deps.quizzes.retireQuestion(id);
+    await this.deps.db.query(
+      `INSERT INTO question_reviews (question_id, decision, note, reviewed_by, reviewed_at) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (question_id) DO UPDATE SET decision = EXCLUDED.decision, note = EXCLUDED.note, reviewed_by = EXCLUDED.reviewed_by, reviewed_at = EXCLUDED.reviewed_at`,
+      [id, body.decision, body.note, reviewerId, this.deps.now()],
+    );
+    return { ok: true };
+  }
+
   /** For each curriculum topic: how many questions students can get, and how many drafts are waiting. */
   async coverage(query: z.infer<typeof coverageQuery>): Promise<CoverageRow[]> {
     const view = await this.deps.curriculum.list({ ...(query.subject ? { subject: query.subject } : {}), ...(query.level ? { level: query.level } : {}) });
     const rows = view.subjects.flatMap((s) => s.levels.flatMap((l) => l.topics.map((t) => ({ topicId: t.id, name: t.name, subject: s.name, level: l.name }))));
     const ids = rows.map((r) => r.topicId);
-    const [counts, pending] = await Promise.all([
-      this.deps.quizzes.questionCounts(ids),
+    const [live, checked, pending] = await Promise.all([
+      this.deps.quizzes.questionIds(ids),
+      this.checkedIds(),
       this.deps.db.query<{ topic_id: string; n: number }>(`SELECT topic_id, count(*)::int AS n FROM question_drafts WHERE status = 'pending' AND topic_id = ANY($1::text[]) GROUP BY topic_id`, [ids]),
     ]);
     const waiting = new Map(pending.map((p) => [p.topic_id, p.n]));
     return rows.map((r) => {
-      const questions = counts.get(r.topicId) ?? 0;
-      return { ...r, questions, pending: waiting.get(r.topicId) ?? 0, quizReady: questions >= this.deps.quizzes.quizLength };
+      const questionIds = live.get(r.topicId) ?? [];
+      const questions = questionIds.length;
+      return { ...r, questions, pending: waiting.get(r.topicId) ?? 0, toCheck: questionIds.filter((id) => isStarter(id) && !checked.has(id)).length, quizReady: questions >= this.deps.quizzes.quizLength };
     });
   }
 
@@ -376,6 +410,10 @@ export class AuthoringService {
   }
 
   /* ------------------------------------------------------------------ internals */
+
+  private async checkedIds(): Promise<Set<string>> {
+    return new Set((await this.deps.db.query<{ question_id: string }>('SELECT question_id FROM question_reviews')).map((r) => r.question_id));
+  }
 
   private async topicOrThrow(topicId: string): Promise<TopicInfo> {
     const topic = await this.deps.curriculum.find(topicId);
