@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { api, ApiError, messageOf } from '../lib/api';
 import { count } from '../lib/format';
-import { ALL_SUBJECTS, type ClassPreview, type JoinedClass } from '../lib/types';
+import { ALL_SUBJECTS, type ClassPreview, type JoinedClass, type SetQuiz } from '../lib/types';
 import { useLoad } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
+import assignmentsCss from '../styles/assignments.css?url';
 import classesCss from '../styles/classes.css?url';
+import { SetQuizzes } from '../ui/Assignments';
 import { ConfirmButton } from '../ui/ConfirmButton';
 import { Icon } from '../ui/Icon';
 import { Notice } from '../ui/Notice';
@@ -29,6 +31,7 @@ function Shared({ subject }: { subject: string }) {
           <li>Your name</li>
           <li>{all ? 'Your quiz scores in every subject' : `Your ${subject} quiz scores`}</li>
           <li>{all ? 'Which topics you find hardest' : `Which ${subject} topics you find hardest`}</li>
+          <li>Which quizzes they set you have done, and when</li>
           <li>{all ? 'When you last took a quiz' : `When you last took a ${subject} quiz`}</li>
         </ul>
       </div>
@@ -50,6 +53,8 @@ export function Classes() {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const { data, error, reload } = useLoad<{ classes: JoinedClass[] }>('/classes');
+  const set = useLoad<{ assignments: SetQuiz[] }>('/assignments');
+  const refresh = () => Promise.all([reload(), set.reload()]);
   // An invite link carries the code. It goes in the box, and the student decides.
   const [code, setCode] = useState(() => dashed(compact(params.get('code') ?? '').slice(0, 8)));
   const [problem, setProblem] = useState('');
@@ -92,7 +97,7 @@ export function Classes() {
       setFound(null);
       setCode('');
       toast(`You joined ${joined.name}.`);
-      await reload();
+      await refresh();
     } catch (e) {
       wrong(messageOf(e));
     }
@@ -104,7 +109,7 @@ export function Classes() {
     try {
       await api('DELETE', `/classes/${encodeURIComponent(c.id)}`);
       toast(`You left ${c.name}. Your teacher no longer sees your results.`);
-      await reload();
+      await refresh();
     } catch (e) {
       toast(messageOf(e));
     }
@@ -112,7 +117,7 @@ export function Classes() {
   };
 
   return (
-    <PageStyles sheets={[classesCss]}>
+    <PageStyles sheets={[classesCss, assignmentsCss]}>
       <Main className="classes" labelledBy="classes-title">
         <div className="classes__head">
           <div className="classes__title"><h1 id="classes-title" tabIndex={-1}>My classes</h1><span className="powered"><Icon name="i-spark" />Join with a code</span></div>
@@ -147,6 +152,13 @@ export function Classes() {
                 <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void join()}><span className="btn__label">Join class</span></button>
                 <button type="button" className="btn btn--ghost" onClick={() => { setFound(null); box.current?.focus(); }}><span className="btn__label">Not now</span></button>
               </div>
+            </section>
+          )}
+          {set.error && <Notice onRetry={() => void set.reload()}>{set.error.message}</Notice>}
+          {set.data && set.data.assignments.length > 0 && (
+            <section className="card" aria-labelledby="set-title">
+              <h2 id="set-title">Set by your teachers</h2>
+              <SetQuizzes quizzes={set.data.assignments} action={(q) => <Link className="btn btn--primary btn--sm" to="/quiz" aria-label={`Go to the ${q.topic} quiz`}><span className="btn__label">Go to quiz</span><Icon name="i-arrow-right" /></Link>} />
             </section>
           )}
           <section className="card" aria-labelledby="joined-title">

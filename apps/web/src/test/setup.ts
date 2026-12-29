@@ -1,3 +1,4 @@
+import { configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
 // The few browser features jsdom lacks.
@@ -14,3 +15,6 @@ afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
 });
+
+// The first page of a file can take over a second to appear on a slow computer. Waiting longer costs nothing when it is quick.
+configure({ asyncUtilTimeout: 5000 });

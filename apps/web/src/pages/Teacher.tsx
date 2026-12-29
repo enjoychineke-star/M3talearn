@@ -6,6 +6,7 @@ import { ALL_SUBJECTS, type ClassDetail, type ClassInfo, type ClassStudent, type
 import { useGrown } from '../lib/useGrown';
 import { useLoad, useOnReturn } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
+import assignmentsCss from '../styles/assignments.css?url';
 import teacherCss from '../styles/teacher.css?url';
 import { ConfirmButton } from '../ui/ConfirmButton';
 import { Icon } from '../ui/Icon';
@@ -14,6 +15,7 @@ import { Notice } from '../ui/Notice';
 import { PageStyles } from '../ui/PageStyles';
 import { Main } from '../ui/Shell';
 import { useToast } from '../ui/Toasts';
+import { Assignments } from './TeacherAssignments';
 
 /** The server counts a student as struggling with a topic below this. */
 const NEEDS_HELP_BELOW = 60;
@@ -220,7 +222,7 @@ function Students({ cls, onRemove }: { cls: ClassDetail; onRemove: (s: ClassStud
 
 function ClassView({ id, onChanged, onDeleted }: { id: string; onChanged: () => void; onDeleted: () => void }) {
   const path = `/teacher/classes/${encodeURIComponent(id)}`;
-  const { data: cls, error, reload } = useLoad<ClassDetail>(path);
+  const { data: cls, error, version, reload } = useLoad<ClassDetail>(path);
   const toast = useToast();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
@@ -278,9 +280,10 @@ function ClassView({ id, onChanged, onDeleted }: { id: string; onChanged: () => 
       )}
       <JoinCode cls={cls} onNewCode={() => void run(async () => { await api('POST', `${path}/code`); return 'New code ready. The old one no longer works.'; })} />
       <Heads cls={cls} />
+      <Assignments classPath={path} version={version} />
       <Topics cls={cls} />
       <Students cls={cls} onRemove={(s) => void run(async () => { await api('DELETE', `${path}/students/${encodeURIComponent(s.id)}`); return `${s.name} was removed. Make a new code if they should not rejoin.`; })} />
-      <p className="privacy"><Icon name="i-lock" /><span>You can see each student's {cls.subject === ALL_SUBJECTS ? '' : `${cls.subject} `}quiz scores, weak topics and when they last took a quiz. Students are told this before they join. You never see their AI Tutor chats, notes or flashcards{cls.subject === ALL_SUBJECTS ? '' : ', or their results in other subjects'}.</span></p>
+      <p className="privacy"><Icon name="i-lock" /><span>You can see each student's {cls.subject === ALL_SUBJECTS ? '' : `${cls.subject} `}quiz scores, weak topics, when they last took a quiz, and which quizzes you set they have done. Students are told this before they join. You never see their AI Tutor chats, notes or flashcards{cls.subject === ALL_SUBJECTS ? '' : ', or their results in other subjects'}.</span></p>
     </section>
   );
 }
@@ -305,7 +308,7 @@ export function Teacher() {
     toast(`Class created. Share the code ${made.code} with your students.`);
   };
   return (
-    <PageStyles sheets={[teacherCss]}>
+    <PageStyles sheets={[teacherCss, assignmentsCss]}>
       <Main className="teacher" labelledBy="teacher-title">
         <div className="teacher__head">
           <div>

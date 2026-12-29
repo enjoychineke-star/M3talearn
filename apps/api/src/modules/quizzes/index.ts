@@ -4,10 +4,10 @@ import type { Db } from '../../platform/db.js';
 import { parse, principalOf, type Guard } from '../../platform/http.js';
 import type { Level } from '../../platform/levels.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
-import { answerBody, QuizService, type BankQuestion, type TopicMarks, type Mistake, type NewQuestion, type QuizHistory, type StudentPerformance } from './service.js';
+import { answerBody, QuizService, type BankQuestion, type FinishedQuiz, type QuizStart, type QuizTopic, type TopicMarks, type Mistake, type NewQuestion, type QuizHistory, type StudentPerformance } from './service.js';
 
 export { HISTORY_DAYS } from './service.js';
-export type { BankQuestion, TopicMarks, HistoryAttempt, Mistake, NewQuestion, QuizHistory, StudentPerformance } from './service.js';
+export type { BankQuestion, FinishedQuiz, QuizStart, QuizTopic, TopicMarks, HistoryAttempt, Mistake, NewQuestion, QuizHistory, StudentPerformance } from './service.js';
 export { QUIZ_LENGTH, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE } from './evaluator.js';
 
 /**
@@ -23,7 +23,11 @@ export interface QuizzesApi {
   /** One student's finished quizzes (last 400 days), current numbers and per-topic accuracy. `topics` are those of their class. */
   history(userId: string, now: Date, level?: Level | null): Promise<QuizHistory>;
   /** The topics a student can be quizzed on (those with enough questions to fill a quiz). */
-  topics(): Promise<ReadonlyArray<{ id: string; name: string; subject: string }>>;
+  topics(): Promise<readonly QuizTopic[]>;
+  /** The quizzes these students finished on these topics since a moment. */
+  finished(userIds: readonly string[], topicIds: readonly string[], since: Date): Promise<FinishedQuiz[]>;
+  /** Starts a quiz a teacher chose for this student, on a topic of any class level. */
+  start(userId: string, topicId: string): Promise<QuizStart>;
   /** A question the student answered wrongly, for explaining it. Null unless they answered it, and got it wrong. */
   mistake(userId: string, quizId: string, position: number): Promise<Mistake | null>;
   /** Adds one approved question to the bank (and its topic if new). Repeating the same id changes nothing. */
@@ -48,6 +52,8 @@ export function createQuizzes(deps: { db: Db; limiter: RateLimiter; guard: Guard
   return {
     api: { performance: (ids, subject) => service.performance(ids, subject), topicMarks: (ids, subject) => service.topicMarks(ids, subject), history: (userId, now, level) => service.history(userId, now, level),
       topics: () => service.topics(),
+      finished: (userIds, topicIds, since) => service.finished(userIds, topicIds, since),
+      start: (userId, topicId) => service.start(userId, topicId),
       mistake: (userId, quizId, position) => service.mistake(userId, quizId, position),
       publishQuestion: (question) => service.publishQuestion(question),
       retireQuestion: (id) => service.retireQuestion(id),

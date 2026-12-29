@@ -108,7 +108,7 @@ export class ClassesService {
   }
 
   /** A class that is not this teacher's looks exactly like a class that does not exist. */
-  private async ownClass(teacherId: string, classId: string): Promise<ClassRow> {
+  async ownClass(teacherId: string, classId: string): Promise<ClassRow> {
     if (!z.string().uuid().safeParse(classId).success) throw notFound('Class not found.');
     const row = await this.db.first<ClassRow>('SELECT * FROM classes WHERE id = $1 AND teacher_id = $2', [classId, teacherId]);
     if (!row) throw notFound('Class not found.');

@@ -2,10 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { Link } from 'react-router';
 import { api, messageOf, tzQuery } from '../lib/api';
 import { duration, firstName, greeting, parseDay, plural, reducedMotion, signed } from '../lib/format';
-import type { Dashboard as Data, DayMinutes, FocusItem, Practice, Subject } from '../lib/types';
+import type { Dashboard as Data, DayMinutes, FocusItem, Practice, Subject, SetQuiz } from '../lib/types';
 import { useGrown } from '../lib/useGrown';
+import { useLoad, useOnReturn } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
+import assignmentsCss from '../styles/assignments.css?url';
 import dashboardCss from '../styles/dashboard.css?url';
+import { dueText } from '../ui/Assignments';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/icon-names';
 import { PageStyles } from '../ui/PageStyles';
@@ -293,6 +296,22 @@ function Extremes({ data, i }: { data: Data; i: number }) {
   );
 }
 
+/** A reminder of quizzes a teacher has set. If it cannot be read, Quizzes and My classes say so. */
+function SetByTeacher() {
+  const { data, reload } = useLoad<{ assignments: SetQuiz[] }>('/assignments');
+  useOnReturn(useCallback(() => void reload(), [reload]));
+  const left = data?.assignments.filter((a) => a.doneAt === null && a.ready) ?? [];
+  const [next] = left;
+  if (!next) return null;
+  return (
+    <Link className="asg-nudge" to="/quiz">
+      <Icon name="i-class" />
+      <span>{left.length === 1 ? `Your teacher set a quiz on ${next.topic}.` : `You have ${left.length} quizzes set by your teachers.`}<small>{left.length === 1 ? '' : `${next.topic}: `}{dueText(next.dueAt)}</small></span>
+      <Icon name="i-arrow-right" />
+    </Link>
+  );
+}
+
 function Loaded({ data, onTick }: { data: Data; onTick: (item: FocusItem) => void }) {
   const hello = `${greeting(new Date())}, ${firstName(data.student.name)}`;
   useTitle(hello);
@@ -313,6 +332,7 @@ function Loaded({ data, onTick }: { data: Data; onTick: (item: FocusItem) => voi
           </div>
           <LogoScene className="hello__scene" compact />
         </section>
+        <SetByTeacher />
         <div className="grid">
           <Focus items={data.focus} weakest={weakest} i={1} onTick={onTick} />
           <Stats data={data} i={2} />
@@ -367,7 +387,7 @@ export function Dashboard() {
   };
 
   return (
-    <PageStyles sheets={[dashboardCss]}>
+    <PageStyles sheets={[dashboardCss, assignmentsCss]}>
       <Main>
         {data ? <Loaded data={data} onTick={(item) => void tick(item)} /> : error ? (
           <section className="card state-card" aria-labelledby="error-title">

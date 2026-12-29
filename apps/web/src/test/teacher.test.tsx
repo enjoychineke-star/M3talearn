@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ClassDetail, ClassStudent, Draft, TopicCoverage } from '../lib/types';
+import { dueText, endOfDay } from '../ui/Assignments';
 import { sortStudents } from '../pages/Teacher';
 import { ADA, open } from './open';
 
@@ -23,6 +24,7 @@ const ROUTES = {
   'GET /api/me': [200, TEACHER],
   'GET /api/teacher/classes': [200, { classes: [{ id: 'c1', name: 'SS 2 Gold', subject: 'Mathematics', studentCount: 3 }] }],
   'GET /api/teacher/classes/c1': [200, CLASS],
+  'GET /api/teacher/classes/c1/assignments': [200, { assignments: [] }],
   'DELETE /api/teacher/classes/c1/students/s2': [200, { ok: true }],
   'POST /api/teacher/classes': [200, { id: 'c1', name: 'x', subject: 'Mathematics', code: 'K7MQ-4XPT' }],
   'GET /api/curriculum': [200, { levels: [{ id: 'ss2', name: 'SS 2' }], subjects: [{ id: 'mathematics', name: 'Mathematics' }] }],
@@ -64,6 +66,52 @@ describe('the teacher dashboard', () => {
     fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Mathematics' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create class' }));
     await waitFor(() => expect(sent.find((s) => s.key === 'POST /api/teacher/classes')?.body).toEqual({ name: 'SS 2 Gold', subject: 'Mathematics' }));
+  });
+});
+
+describe('assignments', () => {
+  const A = { id: 'a1', topic: 'Sets', subject: 'Mathematics', note: 'Before the test', dueAt: '2099-01-01T22:59:59.000Z', open: true, done: 1, students: 3 };
+  const MINE = { id: 'a1', className: 'SS 2 Gold', teacherName: 'Mr Bello', topic: 'Sets', subject: 'Mathematics', note: 'Before the test', dueAt: A.dueAt, ready: true, status: 'todo', score: null, doneAt: null };
+  const TOPICS = { topics: [{ id: 'mathematics.ss2.sets', name: 'Sets', subject: 'Mathematics', level: 'SS 2' }] };
+  it('lets a teacher set a quiz, due at the end of the chosen day', async () => {
+    const sent = open('/dashboard', { ...ROUTES, 'GET /api/teacher/classes/c1/topics': [200, TOPICS], 'POST /api/teacher/classes/c1/assignments': [200, { id: 'a1' }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Set a quiz' }));
+    await screen.findByRole('option', { name: 'Sets' });
+    const set = () => fireEvent.click(screen.getByRole('button', { name: 'Set quiz' }));
+    const posted = () => sent.find((s) => s.key === 'POST /api/teacher/classes/c1/assignments')?.body as { topicId: string; dueAt: string; note: string } | undefined;
+    set();
+    expect(screen.getByText('Choose a topic.')).toBeTruthy();
+    expect(posted()).toBeUndefined();
+    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'mathematics.ss2.sets' } });
+    fireEvent.change(screen.getByLabelText('Due by the end of'), { target: { value: '2027-01-08' } });
+    set();
+    await waitFor(() => expect(posted()).toBeTruthy());
+    expect(posted()).toEqual({ topicId: 'mathematics.ss2.sets', dueAt: new Date(2027, 0, 8, 23, 59, 59).toISOString(), note: '' });
+  });
+  it('shows a teacher who has done it', async () => {
+    open('/dashboard', { ...ROUTES, 'GET /api/teacher/classes/c1/assignments': [200, { assignments: [A] }], 'GET /api/teacher/assignments/a1': [200, { id: 'a1', students: [{ id: 's2', name: 'Chidi Eze', status: 'todo', score: null, doneAt: null }, { id: 's1', name: 'Zainab Musa', status: 'late', score: { correct: 4, total: 5 }, doneAt: A.dueAt }] }] });
+    await screen.findByText(/1 of 3 done/);
+    fireEvent.click(screen.getByRole('button', { name: 'See students for Sets' }));
+    expect((await screen.findByText('Zainab Musa')).closest('li')?.textContent).toBe('Zainab MusaDone late · 4 of 5');
+  });
+  it('starts the set quiz itself, not the topic of the student\'s own level', async () => {
+    const question = { id: 'q1', number: 1, difficulty: 2, prompt: 'What is 2 + 2?', options: [{ id: 'a', text: '4' }, { id: 'b', text: '5' }] };
+    const sent = open('/quiz', { 'GET /api/me': [200, ADA], 'GET /api/quizzes/topics': [200, { confidence: { percent: 60, delta: 0 }, topics: [] }], 'GET /api/assignments': [200, { assignments: [MINE] }], 'POST /api/assignments/a1/start': [200, { quizId: 'z1', total: 5, question }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Start the Sets quiz' }));
+    await screen.findByText('What is 2 + 2?');
+    expect(sent.some((s) => s.key === 'POST /api/quizzes')).toBe(false);
+  });
+  it('still offers ordinary quizzes when the assignments cannot be read', async () => {
+    open('/quiz', { 'GET /api/me': [200, ADA], 'GET /api/quizzes/topics': [200, { confidence: { percent: 60, delta: 0 }, topics: [{ id: 't', name: 'Algebra', subject: 'Mathematics', subjectScore: 60, tried: false }] }], 'GET /api/assignments': [500, {}] });
+    await screen.findByText('Algebra');
+    expect(screen.getAllByText(/couldn't load the quizzes your teacher set/).length).toBeGreaterThan(0);
+  });
+  it('writes due dates the way people say them', () => {
+    const now = new Date(2026, 11, 31, 10);
+    expect(dueText(endOfDay('2026-12-31'), now)).toBe('Due today');
+    expect(dueText(endOfDay('2027-01-01'), now)).toBe('Due tomorrow');
+    expect(dueText(endOfDay('2026-12-30'), now)).toMatch(/^Was due /);
+    expect(dueText(endOfDay('2027-01-08'), now)).toMatch(/^Due .*8/);
   });
 });
 

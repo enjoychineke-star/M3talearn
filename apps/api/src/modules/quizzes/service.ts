@@ -53,6 +53,29 @@ export interface TopicMarks {
   readonly total: number;
 }
 
+export interface QuizStart {
+  readonly quizId: string;
+  readonly total: number;
+  readonly question: QuestionOut;
+}
+
+/** A quiz a student finished. */
+export interface FinishedQuiz {
+  readonly userId: string;
+  readonly topicId: string;
+  readonly finishedAt: Date;
+  readonly correct: number;
+  readonly total: number;
+}
+
+/** A topic with enough questions to fill a quiz. */
+export interface QuizTopic {
+  readonly id: string;
+  readonly name: string;
+  readonly subject: string;
+  readonly level: Level | null;
+}
+
 /** A question in the bank, as staff see it. The correct answer is first. */
 export interface BankQuestion {
   readonly id: string;
@@ -192,7 +215,7 @@ export class QuizService {
     };
   }
 
-  async start(userId: string, topicId: string, level: Level | null = null): Promise<{ quizId: string; total: number; question: QuestionOut }> {
+  async start(userId: string, topicId: string, level: Level | null = null): Promise<QuizStart> {
     const gate = await this.limiter.hit(`quiz:start:${userId}`, 30, 3600);
     if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
     return this.db.tx(async (tx) => {
@@ -295,12 +318,23 @@ export class QuizService {
     return out;
   }
 
-  private classTopics(level: Level | null): Promise<Array<{ id: string; name: string; subject: string }>> {
-    return this.db.query<{ id: string; name: string; subject: string }>(`SELECT id, name, subject FROM topics WHERE ${IN_CLASS} AND ${QUIZZABLE} ORDER BY subject, name`, [levelsFor(level)]);
+  /** For classes: the quizzes these students finished on these topics since a moment. */
+  async finished(userIds: readonly string[], topicIds: readonly string[], since: Date): Promise<FinishedQuiz[]> {
+    if (userIds.length === 0 || topicIds.length === 0) return [];
+    const rows = await this.db.query<{ user_id: string; topic_id: string; finished_at: Date; correct: number; total: number }>(
+      `SELECT user_id, topic_id, finished_at, correct, total FROM quiz_attempts
+        WHERE status = 'done' AND user_id = ANY($1::uuid[]) AND topic_id = ANY($2::text[]) AND finished_at >= $3`,
+      [userIds, topicIds, since],
+    );
+    return rows.map((r) => ({ userId: r.user_id, topicId: r.topic_id, finishedAt: r.finished_at, correct: r.correct, total: r.total }));
+  }
+
+  private classTopics(level: Level | null): Promise<QuizTopic[]> {
+    return this.db.query<QuizTopic>(`SELECT id, name, subject, level FROM topics WHERE ${IN_CLASS} AND ${QUIZZABLE} ORDER BY subject, name`, [levelsFor(level)]);
   }
 
   /** For other modules: the topic list, for every class. */
-  topics(): Promise<Array<{ id: string; name: string; subject: string }>> {
+  topics(): Promise<QuizTopic[]> {
     return this.classTopics(null);
   }
 

@@ -85,6 +85,15 @@ export interface ClassDetail {
   topics: (TopicHeadline & { attempted: number })[];
   students: ClassStudent[];
 }
+export type AssignmentStatus = 'todo' | 'missing' | 'done' | 'late';
+/** Best score since the quiz was set, and when it was first done. */
+interface Outcome { status: AssignmentStatus; score: { correct: number; total: number } | null; doneAt: string | null }
+export interface ClassAssignment { id: string; topic: string; subject: string; note: string; dueAt: string; open: boolean; done: number; students: number }
+export interface AssignmentDetail { id: string; students: ({ id: string; name: string } & Outcome)[] }
+export interface TopicChoice { id: string; name: string; subject: string; level: string | null }
+/** A quiz set for this student. `ready` is false when too few of its questions are left. */
+export interface SetQuiz extends Outcome { id: string; className: string; teacherName: string; topic: string; subject: string; note: string; dueAt: string; ready: boolean }
+
 export interface JoinedClass { id: string; name: string; subject: string; teacherName: string; joinedAt: string }
 export interface ClassPreview { name: string; subject: string; teacherName: string; studentCount: number }
 /** What a form teacher's class is filed under. */

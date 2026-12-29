@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router';
 import { api, messageOf } from '../lib/api';
 import { plural, reducedMotion, signed } from '../lib/format';
-import type { AnswerOutcome, Difficulty, Question, QuizOverview, QuizResult, QuizStart, Topic } from '../lib/types';
+import type { AnswerOutcome, Difficulty, Question, QuizOverview, QuizResult, QuizStart, SetQuiz, Topic } from '../lib/types';
 import { useTitle } from '../lib/useTitle';
+import assignmentsCss from '../styles/assignments.css?url';
 import mathCss from '../styles/math.css?url';
 import quizCss from '../styles/quiz.css?url';
+import { SetQuizzes } from '../ui/Assignments';
 import { Icon } from '../ui/Icon';
 import { MathText } from '../ui/MathText';
 import { PageStyles } from '../ui/PageStyles';
@@ -13,6 +15,8 @@ import { Main } from '../ui/Shell';
 import { useToast } from '../ui/Toasts';
 
 const LEVELS: Readonly<Record<Difficulty, string>> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
+
+type QuizName = Pick<Topic, 'name' | 'subject'>;
 
 /** Only the quiz and question number go in the link; the server finds the student's own answer. */
 function ExplainLink({ quizId, position }: { quizId: string; position: number }) {
@@ -70,7 +74,7 @@ function Hub({ data, busy, onStart }: { data: QuizOverview; busy: boolean; onSta
   );
 }
 
-function Ask({ quizId, topic, total, question, onNext }: { quizId: string; topic: Topic; total: number; question: Question; onNext: (outcome: AnswerOutcome) => void }) {
+function Ask({ quizId, topic, total, question, onNext }: { quizId: string; topic: QuizName; total: number; question: Question; onNext: (outcome: AnswerOutcome) => void }) {
   const toast = useToast();
   const [chosen, setChosen] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<AnswerOutcome | null>(null);
@@ -220,8 +224,8 @@ function Results({ quizId, result, onAgain }: { quizId: string; result: QuizResu
 type View =
   | { at: 'loading' }
   | { at: 'error'; message: string }
-  | { at: 'hub'; data: QuizOverview }
-  | { at: 'ask'; quizId: string; total: number; topic: Topic; question: Question }
+  | { at: 'hub'; data: QuizOverview; set: SetQuiz[] }
+  | { at: 'ask'; quizId: string; total: number; topic: QuizName; question: Question }
   | { at: 'results'; quizId: string; result: QuizResult };
 
 export function QuizPage() {
@@ -233,17 +237,25 @@ export function QuizPage() {
   const loadHub = useCallback(async () => {
     setView({ at: 'loading' });
     try {
-      setView({ at: 'hub', data: await api<QuizOverview>('GET', '/quizzes/topics') });
+      const [data, set] = await Promise.all([
+        api<QuizOverview>('GET', '/quizzes/topics'),
+        // The student's own quizzes still work when this list cannot be read.
+        api<{ assignments: SetQuiz[] }>('GET', '/assignments').catch(() => {
+          toast("We couldn't load the quizzes your teacher set. Reload the page to try again.");
+          return { assignments: [] };
+        }),
+      ]);
+      setView({ at: 'hub', data, set: set.assignments.filter((a) => a.doneAt === null) });
     } catch (error) {
       setView({ at: 'error', message: messageOf(error) });
     }
-  }, []);
+  }, [toast]);
   useEffect(() => void loadHub(), [loadHub]);
 
-  const start = async (topic: Topic) => {
+  const start = async (topic: QuizName, begin: () => Promise<QuizStart>) => {
     setBusy(true);
     try {
-      const quiz = await api<QuizStart>('POST', '/quizzes', { topicId: topic.id });
+      const quiz = await begin();
       setView({ at: 'ask', topic, ...quiz });
     } catch (error) {
       toast(messageOf(error));
@@ -252,7 +264,7 @@ export function QuizPage() {
   };
 
   return (
-    <PageStyles sheets={[mathCss, quizCss]}>
+    <PageStyles sheets={[mathCss, quizCss, assignmentsCss]}>
       <Main className="quiz" labelledBy="quiz-title">
         <div className="quiz__head">
           <div className="quiz__title">
@@ -263,7 +275,18 @@ export function QuizPage() {
         </div>
         {view.at === 'loading' && <div className="loading" aria-busy="true"><div className="skeleton skeleton--bar" /><div className="skeleton" /><span className="sr-only">Loading quizzes</span></div>}
         {view.at === 'error' && <div className="notice" role="alert"><Icon name="i-alert" /><p>{view.message}</p><button type="button" className="btn btn--secondary btn--sm" onClick={() => void loadHub()}>Try again</button></div>}
-        {view.at === 'hub' && <Hub data={view.data} busy={busy} onStart={(topic) => void start(topic)} />}
+        {view.at === 'hub' && view.set.length > 0 && (
+          <section className="qcard set-for-you" aria-labelledby="set-title">
+            <h2 id="set-title">Set by your teacher</h2>
+            <SetQuizzes
+              quizzes={view.set}
+              action={(q) => (
+                <button type="button" className="btn btn--primary btn--sm" disabled={busy} aria-label={`Start the ${q.topic} quiz`} onClick={() => void start({ name: q.topic, subject: q.subject }, () => api<QuizStart>('POST', `/assignments/${encodeURIComponent(q.id)}/start`))}><span className="btn__label">Start quiz</span></button>
+              )}
+            />
+          </section>
+        )}
+        {view.at === 'hub' && <Hub data={view.data} busy={busy} onStart={(topic) => void start(topic, () => api<QuizStart>('POST', '/quizzes', { topicId: topic.id }))} />}
         {view.at === 'ask' && (
           <Ask
             key={view.question.id} quizId={view.quizId} topic={view.topic} total={view.total} question={view.question}
