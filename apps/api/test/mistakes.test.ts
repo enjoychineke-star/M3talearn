@@ -66,6 +66,7 @@ describe('explaining mistakes', () => {
     const recorder: TutorModel = {
       name: 'recorder',
       metered: false,
+      seesPhotos: false,
       estimateInputTokens: () => 0,
       async *reply(request: ModelRequest): AsyncIterable<ModelEvent> {
         seen.push(request);
@@ -95,7 +96,7 @@ describe('explaining mistakes', () => {
     assert.equal(block.match(/<\/quiz_mistake>/g)?.length, 1, 'only the real closing tag');
     const messages = toApiMessages([], 'Why was my answer wrong?', mistake);
     assert.equal(messages.length, 1);
-    assert.match(messages[0]?.content ?? '', /^Why was my answer wrong\?\n\n<quiz_mistake>\nTopic: Chain Rule/);
-    assert.match(messages[0]?.content ?? '', /The student answered: \$\(x\+2\)\^2\$/);
+    assert.match(String(messages[0]?.content), /^Why was my answer wrong\?\n\n<quiz_mistake>\nTopic: Chain Rule/);
+    assert.match(String(messages[0]?.content), /The student answered: \$\(x\+2\)\^2\$/);
   });
 });

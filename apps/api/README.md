@@ -271,7 +271,7 @@ returns, and a usage log with no student content.
 | Flashcards | **Built** (see "Notes and flashcards"). Made only from the student's own notes; every card quotes its source and the quote is checked by code. |
 | Essay marking | Not built. Rubric-based feedback and an indicative band, with teacher override. Needs essay storage and a rubric per task. |
 | Summarising PDFs, handwritten maths | Not built. Need file upload (object storage, size and page caps, scanning). Handwriting: show what was read and let the student confirm before solving. |
-| Voice tutoring | Not built, and last: speech-to-text and text-to-speech cost, latency, accent accuracy, and consent for children's audio. |
+| Voice conversations | Students can already ask by voice and have answers read aloud, using the browser's own speech features: no audio reaches this server. A live spoken conversation is not built: it needs a paid speech service, and consent for children's audio. |
 | Weak topics, revision plans | Already computed by rules from real history (insights, planner). No LLM needed. |
 | Exam score prediction | Not an LLM job. Needs real exam outcomes to fit a model; until then it stays a labelled guide. |
 

@@ -2,9 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { useSearchParams } from 'react-router';
 import { messageOf } from '../lib/api';
 import { reducedMotion } from '../lib/format';
+import { PhotoError, photoUrl, pictureIn, preparePhoto, type Photo } from '../lib/photo';
 import { useUser } from '../lib/session';
-import { tabStore } from '../lib/store';
-import { askTutor, MAX_MESSAGE, newConversation, newId, parseMistake, parseStored, topicQuestion, toStored, type ApproachKind, type Block, type ChatMessage, type MistakeRef, type TutorMessage } from '../lib/tutor';
+import { canListen, canSpeak, listen, sayBlocks, speak } from '../lib/speech';
+import { localStore, tabStore } from '../lib/store';
+import { askTutor, MAX_MESSAGE, newConversation, newId, parseMistake, parseStored, topicQuestion, toStored, type ApproachKind, type Block, type ChatMessage, type MistakeRef, type TutorMessage, type UserMessage } from '../lib/tutor';
+import { useLoad } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
 import mathCss from '../styles/math.css?url';
 import tutorCss from '../styles/tutor.css?url';
@@ -17,6 +20,8 @@ import { Main } from '../ui/Shell';
 import { useToast } from '../ui/Toasts';
 
 const STORE = 'm3ta.tutor.v2';
+const VOICE_OK = 'm3ta.voice.ok';
+const PHOTO_QUESTION = 'Help me with the question in this photo.';
 const JUNIOR = ['Explain how to add fractions', "Explain probability like I'm five", 'Give me a fractions practice problem'];
 const SENIOR = ['Explain Chain Rule', "Explain Chain Rule like I'm five", 'Give me a Chain Rule practice problem'];
 
@@ -43,7 +48,20 @@ function BlockView({ block }: { block: Block }) {
   }
 }
 
-function Answer({ msg, latest, busy, onAsk, onRetry }: { msg: TutorMessage; latest: boolean; busy: boolean; onAsk: (text: string) => void; onRetry: () => void }) {
+function Question({ msg }: { msg: UserMessage }) {
+  return (
+    <li className="msg msg--user">
+      <div className="msg__bubble">
+        <span className="sr-only">You said: </span>
+        {msg.photo && <img className="msg__photo" src={photoUrl(msg.photo)} alt="The photo you sent" />}
+        {msg.photo === null && <span className="msg__gone"><Icon name="i-image" />Photo sent</span>}
+        {msg.text}
+      </div>
+    </li>
+  );
+}
+
+function Answer({ msg, latest, busy, reading, onAsk, onRetry, onRead }: { msg: TutorMessage; latest: boolean; busy: boolean; reading: boolean; onAsk: (text: string) => void; onRetry: (() => void) | null; onRead: (() => void) | null }) {
   const kind = msg.approach?.kind;
   return (
     <li className={`msg msg--tutor${kind === 'eli5' ? ' msg--eli5' : ''}${msg.state === 'error' ? ' msg--error' : ''}`} data-approach={kind}>
@@ -55,7 +73,10 @@ function Answer({ msg, latest, busy, onAsk, onRetry }: { msg: TutorMessage; late
         <div className="msg__tail">
           {msg.state === 'streaming' && <div className="typing" role="status" aria-label="Tutor is typing"><span /><span /><span /></div>}
           {msg.state === 'stopped' && <p className="msg__stopped">{msg.blocks.length ? "Stopped. Ask again whenever you're ready." : 'Stopped before I could answer.'}</p>}
-          {msg.state === 'error' && <><p className="blk-text">{msg.errorMessage}</p><div className="msg__actions"><button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={onRetry}>Try again</button></div></>}
+          {msg.state === 'error' && <><p className="blk-text">{msg.errorMessage}</p>{onRetry ? <div className="msg__actions"><button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={onRetry}>Try again</button></div> : <p className="msg__stopped">To try again, add the photo once more.</p>}</>}
+          {onRead && (
+            <button type="button" className="listen" aria-pressed={reading} onClick={onRead}><Icon name={reading ? 'i-stop' : 'i-speaker'} /><span>{reading ? 'Stop reading' : 'Read aloud'}</span></button>
+          )}
           {msg.state === 'done' && latest && msg.followUps.length > 0 && (
             <div className="chips" role="group" aria-label="Suggested replies">
               {msg.followUps.map((f) => <button key={f.label} type="button" className="chip" disabled={busy} onClick={() => onAsk(f.prompt)}>{f.label}</button>)}
@@ -80,7 +101,7 @@ function useChat(userId: string) {
   }, [busy, messages, userId]);
   useEffect(() => () => active.current?.abort(), []);
 
-  const ask = useCallback(async (text: string, mistake?: MistakeRef) => {
+  const ask = useCallback(async (text: string, extra: { mistake?: MistakeRef; photo?: Photo } = {}) => {
     const message = text.trim();
     if (active.current || !message || message.length > MAX_MESSAGE) return;
     const ctl = new AbortController();
@@ -88,9 +109,9 @@ function useChat(userId: string) {
     setBusy(true);
     const answer: TutorMessage = { id: newId(), role: 'tutor', approach: null, blocks: [], followUps: [], state: 'streaming', errorMessage: '' };
     const update = (change: (m: TutorMessage) => Partial<TutorMessage>) => setMessages((all) => all.map((m) => (m.id === answer.id && m.role === 'tutor' ? { ...m, ...change(m) } : m)));
-    setMessages((all) => [...all, { id: newId(), role: 'user', text: message, ...(mistake ? { mistake } : {}) }, answer]);
+    setMessages((all) => [...all, { id: newId(), role: 'user', text: message, ...extra }, answer]);
     try {
-      await askTutor({ conversationId: conversation.current, message, ...(mistake ? { mistake } : {}) }, ctl.signal, (event) => {
+      await askTutor({ conversationId: conversation.current, message, ...extra }, ctl.signal, (event) => {
         if (event.type === 'start') update(() => ({ approach: event.approach }));
         if (event.type === 'block') update((m) => ({ blocks: [...m.blocks, event.block] }));
         if (event.type === 'followups') update(() => ({ followUps: event.items }));
@@ -117,11 +138,79 @@ function useChat(userId: string) {
   const retry = (tutorId: string) => {
     const at = messages.findIndex((m) => m.id === tutorId);
     const question = messages[at - 1];
-    if (busy || question?.role !== 'user') return;
+    if (busy || question?.role !== 'user' || question.photo === null) return;
     setMessages(messages.filter((_, i) => i !== at && i !== at - 1));
-    void ask(question.text, question.mistake);
+    void ask(question.text, { ...(question.mistake ? { mistake: question.mistake } : {}), ...(question.photo ? { photo: question.photo } : {}) });
   };
   return { messages, busy, ask, stop, reset, retry };
+}
+
+/** Phones get two buttons, because many no longer offer the camera when a page asks for a picture. Computers only need the first. */
+function PhotoButtons({ disabled, onPick }: { disabled: boolean; onPick: (file: File | undefined) => void }) {
+  const library = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const picker = (ref: typeof library, label: string, capture: boolean) => (
+    <input
+      ref={ref} type="file" accept="image/*" hidden aria-label={label} {...(capture ? { capture: 'environment' as const } : {})}
+      onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = ''; }}
+    />
+  );
+  return (
+    <>
+      {picker(library, 'Photo file', false)}
+      {picker(camera, 'Camera photo', true)}
+      <button type="button" className="tool tool--camera" aria-label="Take a photo" disabled={disabled} onClick={() => camera.current?.click()}><Icon name="i-camera" /></button>
+      <button type="button" className="tool" aria-label="Add a photo" disabled={disabled} onClick={() => library.current?.click()}><Icon name="i-image" /></button>
+    </>
+  );
+}
+
+/** Reads one answer aloud at a time. */
+function useReader() {
+  const [reading, setReading] = useState<string | null>(null);
+  const silence = useRef<(() => void) | null>(null);
+  const quiet = useCallback(() => {
+    silence.current?.();
+    silence.current = null;
+    setReading(null);
+  }, []);
+  const read = (msg: TutorMessage) => {
+    quiet();
+    if (reading === msg.id) return;
+    setReading(msg.id);
+    silence.current = speak(sayBlocks(msg.blocks), () => setReading(null));
+  };
+  useEffect(() => {
+    if (canSpeak()) window.speechSynthesis.getVoices(); // browsers load the list only once asked, too late for the first answer
+    return () => silence.current?.();
+  }, []);
+  return { reading, read, quiet };
+}
+
+/** Turns speech into text in the message box. The student reads it over and sends it themselves. */
+function useVoice(text: string, setText: (text: string) => void, onProblem: (message: string) => void) {
+  const [listening, setListening] = useState(false);
+  const ear = useRef<ReturnType<typeof listen> | null>(null);
+  useEffect(() => () => ear.current?.abort(), []);
+  const start = () => {
+    const before = text.trim();
+    setListening(true);
+    ear.current = listen({
+      text: (heard) => setText(`${before}${before && heard ? ' ' : ''}${heard}`.slice(0, MAX_MESSAGE)),
+      end: (problem) => {
+        ear.current = null;
+        setListening(false);
+        if (problem) onProblem(problem);
+      },
+    });
+  };
+  /** Stops at once and ignores anything still being worked out. */
+  const cancel = useCallback(() => {
+    ear.current?.abort();
+    ear.current = null;
+    setListening(false);
+  }, []);
+  return { listening, start, finish: () => ear.current?.stop(), cancel };
 }
 
 export function Tutor() {
@@ -134,6 +223,15 @@ export function Tutor() {
   const [away, setAway] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const photos = useLoad<{ photos: boolean }>('/tutor').data?.photos === true;
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [asking, setAsking] = useState(false); // explaining the microphone, the first time
+  const newestFile = useRef(0);
+  const { reading, read, quiet } = useReader();
+  const voice = useVoice(text, setText, setProblem);
+  const cancelVoice = voice.cancel;
 
   // The dashboard and quiz pages link here with something to ask. Ask it once, then clean the address.
   // Waiting a tick means a page that is set up twice (React does this while developing) still asks only once.
@@ -145,7 +243,7 @@ export function Tutor() {
       setParams({}, { replace: true });
       if (!mistake && !question) return;
       reset();
-      void ask(mistake ? 'Why was my answer wrong?' : (question ?? ''), mistake ?? undefined);
+      void ask(mistake ? 'Why was my answer wrong?' : (question ?? ''), mistake ? { mistake } : {});
     }, 0);
     return () => window.clearTimeout(timer);
   }, [params, setParams, reset, ask]);
@@ -163,18 +261,59 @@ export function Tutor() {
   }, [text]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') stop();
+      if (event.key !== 'Escape') return;
+      stop();
+      quiet();
+      cancelVoice();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [stop]);
+  }, [stop, quiet, cancelVoice]);
 
-  const send = (message: string) => {
-    if (busy || !message.trim()) return;
+  const clearComposer = () => {
+    newestFile.current += 1; // a photo still being opened no longer belongs here
+    voice.cancel();
+    quiet();
     setAway(false);
     setText('');
-    void ask(message);
+    setPhoto(null);
+    setOpening(false);
+    setProblem('');
+    setAsking(false);
+  };
+  const send = (message: string, withPhoto: Photo | null = null) => {
+    const words = message.trim() || (withPhoto ? PHOTO_QUESTION : '');
+    if (busy || opening || !words) return;
+    clearComposer();
+    void ask(words, withPhoto ? { photo: withPhoto } : {});
     input.current?.focus();
+  };
+  const addPhoto = async (file: File | null | undefined) => {
+    if (!file) return;
+    const mine = ++newestFile.current;
+    setProblem('');
+    setOpening(true);
+    try {
+      const ready = await preparePhoto(file);
+      if (mine !== newestFile.current) return;
+      setPhoto(ready);
+      input.current?.focus();
+    } catch (error) {
+      if (mine === newestFile.current) setProblem(error instanceof PhotoError ? error.message : "We couldn't open that photo. Try another one.");
+    } finally {
+      if (mine === newestFile.current) setOpening(false);
+    }
+  };
+  const talk = () => {
+    setProblem('');
+    setAsking(false);
+    quiet(); // so it does not hear itself
+    voice.start();
+  };
+  const onMic = () => {
+    if (voice.listening) voice.finish();
+    else if (localStore.get(VOICE_OK)) talk();
+    else setAsking(true);
   };
   const lastTutor = messages.findLast((m) => m.role === 'tutor')?.id;
   const starters = user.level?.startsWith('jss') ? JUNIOR : SENIOR;
@@ -188,7 +327,7 @@ export function Tutor() {
             <p className="tutor__sub">Ask for any explanation. If it doesn't click, just say so and I'll try a different way.</p>
           </div>
           <div className="tutor__tools">
-            <button type="button" className="btn btn--secondary btn--sm" onClick={() => { reset(); toast('Started a new chat.'); input.current?.focus(); }}><Icon name="i-plus" /><span>New chat</span></button>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => { clearComposer(); reset(); toast('Started a new chat.'); input.current?.focus(); }}><Icon name="i-plus" /><span>New chat</span></button>
           </div>
         </div>
         <div className="thread-wrap">
@@ -202,23 +341,56 @@ export function Tutor() {
               </section>
             )}
             <ol className="messages" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation with your AI tutor">
-              {messages.map((m) => m.role === 'user'
-                ? <li key={m.id} className="msg msg--user"><div className="msg__bubble"><span className="sr-only">You said: </span>{m.text}</div></li>
-                : <Answer key={m.id} msg={m} latest={m.id === lastTutor} busy={busy} onAsk={send} onRetry={() => retry(m.id)} />)}
+              {messages.map((m, i) => {
+                if (m.role === 'user') return <Question key={m.id} msg={m} />;
+                const asked = messages[i - 1];
+                return (
+                  <Answer
+                    key={m.id} msg={m} latest={m.id === lastTutor} busy={busy} reading={reading === m.id} onAsk={send}
+                    onRetry={asked?.role === 'user' && asked.photo === null ? null : () => retry(m.id)}
+                    onRead={canSpeak() && m.state !== 'streaming' && m.blocks.length > 0 ? () => read(m) : null}
+                  />
+                );
+              })}
             </ol>
           </div>
           <button type="button" className="jump" hidden={!away || messages.length === 0} onClick={() => thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' })}><Icon name="i-arrow-down" /><span>Latest</span></button>
         </div>
-        <form className="composer" autoComplete="off" onSubmit={(e: FormEvent) => { e.preventDefault(); send(text); }}>
+        {asking && (
+          <div className="ask-voice" role="group" aria-labelledby="ask-voice-title">
+            <div>
+              <p id="ask-voice-title"><strong>Ask with your voice?</strong></p>
+              <p>Your browser listens and types what you say. It may use Google's, Apple's or Microsoft's speech service to do it. M3taLearn never records you or keeps the sound.</p>
+            </div>
+            <div className="ask-voice__actions">
+              <button type="button" className="btn btn--secondary btn--sm" onClick={() => { setAsking(false); input.current?.focus(); }}>Not now</button>
+              <button type="button" className="btn btn--primary btn--sm" autoFocus onClick={() => { localStore.set(VOICE_OK, '1'); talk(); }}>Use my voice</button>
+            </div>
+          </div>
+        )}
+        {(photo || opening) && (
+          <div className="attached">
+            {photo && <img src={photoUrl(photo)} alt="The photo you are about to send" />}
+            <p role="status">{opening ? 'Opening your photo…' : 'Photo ready. Add a question, or just send it. Leave out faces and private details.'}</p>
+            {photo && <button type="button" className="tool" aria-label="Remove photo" onClick={() => { setPhoto(null); input.current?.focus(); }}><Icon name="i-close" /></button>}
+          </div>
+        )}
+        {problem && <p className="composer__problem" role="alert">{problem}</p>}
+        <form className={`composer${photos || canListen() ? ' composer--tools' : ''}`} autoComplete="off" onSubmit={(e: FormEvent) => { e.preventDefault(); send(text, photo); }}>
           <label className="sr-only" htmlFor="composer-input">Message your AI tutor</label>
           <textarea
-            id="composer-input" ref={input} rows={1} maxLength={MAX_MESSAGE} placeholder="Ask a question…" enterKeyHint="send" value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }}
+            id="composer-input" ref={input} rows={1} maxLength={MAX_MESSAGE} placeholder={voice.listening ? 'Listening…' : photo ? 'What should I help with?' : 'Ask a question…'} enterKeyHint="send" value={text}
+            onChange={(e) => { voice.cancel(); setText(e.target.value); }}
+            onPaste={(e) => { const picture = photos ? pictureIn(e.clipboardData) : null; if (picture) { e.preventDefault(); void addPhoto(picture); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text, photo); } }}
           />
+          {photos && <PhotoButtons disabled={opening} onPick={(file) => void addPhoto(file)} />}
+          {canListen() && (
+            <button type="button" className={`tool${voice.listening ? ' tool--live' : ''}`} aria-label={voice.listening ? 'Stop listening' : 'Ask with your voice'} aria-pressed={voice.listening} onClick={onMic}><Icon name="i-mic" /></button>
+          )}
           {busy
             ? <button type="button" className="send send--stop" aria-label="Stop answering" onClick={stop}><Icon name="i-stop" /></button>
-            : <button type="submit" className="send" aria-label="Send message" disabled={!text.trim()}><Icon name="i-send" /></button>}
+            : <button type="submit" className="send" aria-label="Send message" disabled={opening || (!text.trim() && !photo)}><Icon name="i-send" /></button>}
         </form>
         <p className="tutor__foot">Enter to send · Shift+Enter for a new line · Esc to stop. AI can make mistakes, so check important answers.</p>
       </Main>

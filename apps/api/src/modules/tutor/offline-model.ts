@@ -231,6 +231,7 @@ function respond(message: string, progress: Progress): Answer {
 export class OfflineModel implements TutorModel {
   readonly name = 'offline';
   readonly metered = false;
+  readonly seesPhotos = false;
 
   estimateInputTokens(): number {
     return 0;

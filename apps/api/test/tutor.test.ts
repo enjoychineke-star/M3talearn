@@ -7,8 +7,9 @@ import { CircuitBreaker } from '../src/platform/ai/breaker.js';
 import { TokenBudget } from '../src/platform/ai/budget.js';
 import { LESSONS } from '../src/modules/tutor/lessons.js';
 import { OfflineModel } from '../src/modules/tutor/offline-model.js';
-import { MAX_BLOCKS, plainText, TutorService } from '../src/modules/tutor/service.js';
-import { blockSchema, followUpSchema, LESSON_KINDS, ModelError, TOPIC_IDS } from '../src/modules/tutor/types.js';
+import { MAX_BLOCKS, PHOTO_MIN_OUTPUT_TOKENS, PHOTO_NOTE, plainText, TutorService } from '../src/modules/tutor/service.js';
+import { looksLike, MAX_PHOTO_BYTES, photoSchema } from '../src/modules/tutor/photo.js';
+import { blockSchema, followUpSchema, LESSON_KINDS, ModelError, RequestRefused, TOPIC_IDS } from '../src/modules/tutor/types.js';
 import type { ApproachKind, Block, HistoryEntry, ModelEvent, ModelRequest, TopicId, TutorModel } from '../src/modules/tutor/types.js';
 import { silentLogger } from '../src/platform/logger.js';
 import { RateLimiter } from '../src/platform/rate-limit.js';
@@ -131,6 +132,7 @@ describe('tutor: the circuit breaker', () => {
 /** A model whose behaviour each test sets. */
 class ScriptedModel implements TutorModel {
   readonly name = 'scripted';
+  seesPhotos = true;
   calls = 0;
   readonly requests: ModelRequest[] = [];
   constructor(
@@ -443,6 +445,94 @@ describe('tutor: the circuit breaker and the lease in the app', () => {
   });
 });
 
+/** The start of a real JPEG, padded. Enough for our checks; the model would refuse it. */
+const PHOTO = { type: 'image/jpeg' as const, data: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]).toString('base64') };
+
+describe('tutor: photos', () => {
+  it('only takes real photos of a sensible size', () => {
+    assert.ok(photoSchema.safeParse(PHOTO).success);
+    assert.ok(looksLike('image/png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]).toString('base64')));
+    assert.ok(looksLike('image/webp', Buffer.from('RIFF0000WEBPVP8 ', 'latin1').toString('base64')));
+    const bad: Array<[string, unknown]> = [
+      ['claims to be a PNG', { ...PHOTO, type: 'image/png' }],
+      ['a type we do not take', { ...PHOTO, type: 'image/svg+xml' }],
+      ['a web page', { type: 'image/jpeg', data: Buffer.from('<html>'.repeat(40)).toString('base64') }],
+      ['a data: address', { type: 'image/jpeg', data: `data:image/jpeg;base64,${PHOTO.data}` }],
+      ['empty', { type: 'image/jpeg', data: '' }],
+      ['too large', { type: 'image/jpeg', data: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(MAX_PHOTO_BYTES)]).toString('base64') }],
+    ];
+    for (const [why, photo] of bad) assert.equal(photoSchema.safeParse(photo).success, false, why);
+  });
+
+  it('says so when the tutor cannot see photos', async () => {
+    const w = await startWorld();
+    try {
+      const s = await signedIn(w, 'student');
+      assert.deepEqual((await s.client.get('/api/tutor')).body, { photos: false });
+      const res = await ask(w, s.client, 'Solve this', undefined, undefined, PHOTO);
+      assert.equal(res.status, 422);
+      assert.match(res.error.message ?? '', /not switched on/);
+      assert.equal((await new Client(w.app).get('/api/tutor')).status, 401);
+    } finally {
+      await w.close();
+    }
+  });
+
+  it('shows the model the photo once, keeps no copy, and remembers that there was one', async () => {
+    const model = new ScriptedModel(true, () => good());
+    const w = await startWorld({}, { tutorModel: model });
+    try {
+      const s = await signedIn(w, 'student');
+      assert.deepEqual((await s.client.get('/api/tutor')).body, { photos: true });
+      assert.equal((await ask(w, s.client, 'Solve this', undefined, undefined, PHOTO)).status, 200);
+      assert.deepEqual(model.requests[0]?.photo, PHOTO);
+      assert.equal(model.requests[0]?.maxOutputTokens, PHOTO_MIN_OUTPUT_TOKENS);
+      assert.equal((await ask(w, s.client, 'Explain step 2')).status, 200);
+      assert.equal(model.requests[1]?.photo, undefined);
+      assert.equal(model.requests[1]?.history[0]?.text, `Solve this\n\n${PHOTO_NOTE}`);
+      const rows = await w.db.query<{ body: string }>('SELECT body FROM tutor_messages');
+      assert.ok(rows.length === 4 && rows.every((r) => !r.body.includes(PHOTO.data.slice(0, 40))));
+    } finally {
+      await w.close();
+    }
+  });
+
+  it('takes a photo of the largest size, but no large message from a stranger or on other addresses', async () => {
+    const w = await startWorld({}, { tutorModel: new ScriptedModel(false, () => good()) });
+    try {
+      const s = await signedIn(w, 'student');
+      const big = { type: 'image/jpeg', data: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(MAX_PHOTO_BYTES - 3, 1)]).toString('base64') };
+      assert.equal((await ask(w, s.client, 'Solve this', undefined, undefined, big)).status, 200);
+      assert.equal((await ask(w, new Client(w.app), 'Solve this', undefined, undefined, { type: 'image/jpeg', data: 'A'.repeat(4 * MAX_PHOTO_BYTES) })).status, 401);
+      assert.equal((await s.client.post('/api/notes', { title: 'x', body: 'y'.repeat(100_000) })).status, 413);
+    } finally {
+      await w.close();
+    }
+  });
+
+  it('does not count a photo the model turned away as the tutor being down', async () => {
+    const model = new ScriptedModel(true, async function* () {
+      await Promise.resolve();
+      throw new RequestRefused('photo');
+      yield START;
+    });
+    const w = await startWorld({}, { tutorModel: model });
+    try {
+      const s = await signedIn(w, 'student');
+      for (let i = 0; i < 6; i++) {
+        const res = await ask(w, s.client, 'Solve this', undefined, undefined, PHOTO);
+        assert.equal(res.status, 422, `photo ${i + 1}`);
+        assert.match(res.error.message ?? '', /could not open that photo/);
+      }
+      assert.equal(await spent(w, s.id), 0);
+      model.script = () => good();
+      assert.equal((await ask(w, (await signedIn(w, 'student')).client, 'hi')).status, 200, 'everyone else can still ask');
+    } finally {
+      await w.close();
+    }
+  });
+});
+
 describe('tutor: stopping and cleaning up', () => {
   let w: TestWorld;
   before(async () => {
@@ -526,8 +616,8 @@ describe('tutor: stopping and cleaning up', () => {
 /** A stand-in for the Claude API: speaks the same server-sent events, and records what it was sent. */
 interface Fake {
   readonly url: string;
-  readonly seen: Array<{ path: string; headers: IncomingMessage['headers']; body: { model: string; max_tokens: number; stream: boolean; system: string; messages: Array<{ role: string; content: string }> } }>;
-  mode: 'ok' | 'error' | 'garbage' | 'hang';
+  readonly seen: Array<{ path: string; headers: IncomingMessage['headers']; body: { model: string; max_tokens: number; stream: boolean; system: string; output_config: { effort: string }; messages: Array<{ role: string; content: unknown }> } }>;
+  mode: 'ok' | 'error' | 'garbage' | 'hang' | 'bad-photo' | 'refusal';
   text: string;
   closed: boolean;
   close(): Promise<void>;
@@ -550,11 +640,21 @@ async function fakeApi(): Promise<Fake> {
         res.end('{"error":{"message":"internal secret sk-test-secret echo"}}');
         return;
       }
+      if (fake.mode === 'bad-photo') {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end('{"type":"error","error":{"type":"invalid_request_error","message":"Could not process image"}}');
+        return;
+      }
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       sse(res, 'message_start', { message: { usage: { input_tokens: 100, output_tokens: 1 } } });
       sse(res, 'ping', {});
       if (fake.mode === 'hang') {
         sse(res, 'content_block_delta', { delta: { type: 'text_delta', text: '{"type":"start","approach":{"kind":"standard","label":"Standard"}}\n' } });
+        return;
+      }
+      if (fake.mode === 'refusal') {
+        sse(res, 'message_delta', { delta: { stop_reason: 'refusal' }, usage: { output_tokens: 3 } });
+        res.end();
         return;
       }
       const text = fake.mode === 'garbage' ? 'not json\nstill not json\n{"type":"nope"}\nignored\n' : fake.text;
@@ -629,6 +729,27 @@ describe('tutor: the Claude API model', () => {
       assert.ok(!error.message.includes('secret'));
       return true;
     });
+  });
+
+  it('sends a photo before the words about it, and allows more thinking for it', async () => {
+    fake.mode = 'ok';
+    fake.text = ANSWER_LINES;
+    await collect(model().reply({ ...REQUEST('Solve this'), photo: PHOTO }, never));
+    const body = fake.seen.at(-1)?.body;
+    assert.deepEqual(body?.messages, [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: PHOTO.data } }, { type: 'text', text: 'Solve this' }] }]);
+    assert.deepEqual(body?.output_config, { effort: 'medium' });
+    assert.ok(model().estimateInputTokens({ ...REQUEST('x'), photo: PHOTO }) > model().estimateInputTokens(REQUEST('x')) + 4000);
+    await collect(model().reply(REQUEST('hi'), never));
+    assert.deepEqual(fake.seen.at(-1)?.body.output_config, { effort: 'low' });
+  });
+
+  it('tells a photo it could not open, and a question it declined, from a real failure', async () => {
+    const reason = (why: string) => (error: unknown): boolean => error instanceof RequestRefused && error.reason === why;
+    fake.mode = 'bad-photo';
+    await assert.rejects(collect(model().reply({ ...REQUEST('x'), photo: PHOTO }, never)), reason('photo'));
+    await assert.rejects(collect(model().reply(REQUEST('x'), never)), ModelError);
+    fake.mode = 'refusal';
+    await assert.rejects(collect(model().reply(REQUEST('x'), never)), reason('declined'));
   });
 
   it('gives up on output that is not in the agreed format', async () => {

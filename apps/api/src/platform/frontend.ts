@@ -16,10 +16,13 @@ const POLICY = [
   "object-src 'none'",
 ].join('; ');
 
+/** The microphone is for asking the tutor by voice. Photos come from the phone's own camera app, so the site never needs the camera. */
+const PERMISSIONS = 'microphone=(self), camera=(), geolocation=(), payment=()';
+
 /** Serves the built website next to the API, so both share one address and the session cookie stays first-party. */
 export async function serveFrontend(app: FastifyInstance, dir: string): Promise<void> {
   app.addHook('onRequest', async (request, reply) => {
-    if (!isApi(request.url)) void reply.header('Content-Security-Policy', POLICY);
+    if (!isApi(request.url)) void reply.header('Content-Security-Policy', POLICY).header('Permissions-Policy', PERMISSIONS);
   });
   await app.register(fastifyStatic, {
     root: resolve(dir),

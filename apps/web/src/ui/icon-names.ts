@@ -51,4 +51,8 @@ export type IconName =
   | 'i-link'
   | 'i-search'
   | 'i-pause'
-  | 'i-megaphone';
+  | 'i-megaphone'
+  | 'i-camera'
+  | 'i-image'
+  | 'i-mic'
+  | 'i-speaker';

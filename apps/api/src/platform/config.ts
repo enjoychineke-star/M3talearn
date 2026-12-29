@@ -21,7 +21,7 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_BASE_URL: z.string().url().default('https://api.anthropic.com'),
   TUTOR_MODEL: z.string().min(1).max(100).default('claude-haiku-5-5'),
-  TUTOR_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(100).max(4000).default(900),
+  TUTOR_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(100).max(8000).default(1500),
   TUTOR_FIRST_CHUNK_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(15_000),
   TUTOR_TOTAL_TIMEOUT_MS: z.coerce.number().int().min(5000).max(300_000).default(60_000),
   TUTOR_STUDENT_DAILY_TOKENS: z.coerce.number().int().min(1000).max(10_000_000).default(40_000),

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { TutorConfig } from '../../platform/config.js';
 import type { Db } from '../../platform/db.js';
-import { notFound, rateLimited, unavailable } from '../../platform/errors.js';
+import { notFound, rateLimited, unavailable, validation } from '../../platform/errors.js';
 import type { Logger } from '../../platform/logger.js';
 import type { Level } from '../../platform/levels.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
@@ -9,7 +9,8 @@ import { CircuitBreaker } from '../../platform/ai/breaker.js';
 import { TokenBudget, type Reservation } from '../../platform/ai/budget.js';
 import { estimateTokens } from '../../platform/ai/tokens.js';
 import type { QuizzesApi } from '../quizzes/index.js';
-import { APPROACH_KINDS, LIMITS, TOPIC_IDS, ModelError } from './types.js';
+import { photoSchema } from './photo.js';
+import { APPROACH_KINDS, LIMITS, TOPIC_IDS, ModelError, RequestRefused } from './types.js';
 import type { ApproachKind, Block, HistoryEntry, ModelEvent, TopicId, TutorModel, WireEvent } from './types.js';
 
 export const messageBody = z.object({
@@ -23,6 +24,8 @@ export const messageBody = z.object({
     .refine((s) => !s.includes('\u0000'), 'That message has characters we cannot use.'),
   /** Set when the student asks about a quiz question they got wrong. The server looks the question up itself. */
   mistake: z.object({ quizId: z.string().uuid(), position: z.number().int().min(1).max(50) }).optional(),
+  /** A photo of a question or of the student's working. Shown to the model once and never stored. */
+  photo: photoSchema.optional(),
 });
 export type MessageBody = z.infer<typeof messageBody>;
 
@@ -33,6 +36,11 @@ export const HISTORY_CHARS = 12_000;
 export const MAX_BLOCKS = 40;
 export const MAX_ANSWER_CHARS = 24_000;
 const STORED_ANSWER_CHARS = 6000;
+/** Working out a question from a photo takes more room and more time than an ordinary answer. */
+export const PHOTO_MIN_OUTPUT_TOKENS = 3000;
+const PHOTO_PATIENCE = 2;
+/** Stored in place of the photo, so later answers know there was one. */
+export const PHOTO_NOTE = '[The student sent a photo with this message. It is not kept.]';
 
 /** Per student: a burst limit and a daily limit on questions (cheap protection, and the only one for the free built-in tutor). */
 const PER_MINUTE = 20;
@@ -44,7 +52,7 @@ const BREAKER_THRESHOLD = 5;
 const BREAKER_COOLDOWN_MS = 30_000;
 
 type AbortReason = 'client' | 'first-chunk' | 'total';
-type Outcome = 'ok' | 'client' | 'timeout' | 'failed' | 'empty';
+type Outcome = 'ok' | 'client' | 'timeout' | 'failed' | 'empty' | 'refused';
 
 export interface TutorServiceDeps {
   readonly db: Db;
@@ -102,6 +110,7 @@ export class TutorService {
   async *answer(userId: string, input: MessageBody, clientSignal: AbortSignal, level: Level | null = null): AsyncGenerator<WireEvent, void, undefined> {
     const { limiter, model, config, log } = this.deps;
     const startedAt = Date.now();
+    if (input.photo && !model.seesPhotos) throw validation('Photos are not switched on yet. Type the question instead.');
 
     const perMinute = await limiter.hit(`tutor:min:${userId}`, PER_MINUTE, 60);
     if (!perMinute.allowed) throw rateLimited(perMinute.retryAfterSec);
@@ -141,11 +150,12 @@ export class TutorService {
       breakerHeld = true;
 
       const history = await this.history(userId, input.conversationId);
-      const request = { history, message: input.message, maxOutputTokens: config.maxOutputTokens, ...(mistake ? { mistake } : {}), ...(level ? { level } : {}) };
+      const maxOutputTokens = input.photo ? Math.max(config.maxOutputTokens, PHOTO_MIN_OUTPUT_TOKENS) : config.maxOutputTokens;
+      const request = { history, message: input.message, maxOutputTokens, ...(input.photo ? { photo: input.photo } : {}), ...(mistake ? { mistake } : {}), ...(level ? { level } : {}) };
       if (model.metered) {
         inputEstimate = model.estimateInputTokens(request);
         try {
-          reservation = await this.budget.reserve(userId, inputEstimate + config.maxOutputTokens, this.deps.now());
+          reservation = await this.budget.reserve(userId, inputEstimate + maxOutputTokens, this.deps.now());
         } catch (error) {
           this.breaker.release();
           breakerHeld = false;
@@ -159,7 +169,7 @@ export class TutorService {
       });
       if (clientSignal.aborted) abort('client');
       else clientSignal.addEventListener('abort', onClient, { once: true });
-      firstTimer = setTimeout(() => abort('first-chunk'), config.firstChunkTimeoutMs);
+      firstTimer = setTimeout(() => abort('first-chunk'), input.photo ? Math.min(config.firstChunkTimeoutMs * PHOTO_PATIENCE, config.totalTimeoutMs) : config.firstChunkTimeoutMs);
       totalTimer = setTimeout(() => abort('total'), config.totalTimeoutMs);
 
       const blocks: Block[] = [];
@@ -222,7 +232,7 @@ export class TutorService {
       } catch (error) {
         if (ctl.signal.aborted && ctl.signal.reason === 'client') outcome = 'client';
         else {
-          outcome = 'failed';
+          outcome = error instanceof RequestRefused ? 'refused' : 'failed';
           failure = error;
         }
       }
@@ -236,6 +246,10 @@ export class TutorService {
         }
         if (saved) yield { type: 'done' };
         else yield { type: 'error', code: 'server' };
+      } else if (outcome === 'refused') {
+        const unreadable = failure instanceof RequestRefused && failure.reason === 'photo';
+        if (!sentAnything) throw validation(unreadable ? 'I could not open that photo. Take it again, or type the question.' : 'I cannot help with that one. Ask me about something you are studying.');
+        yield { type: 'error', code: 'server' };
       } else if (outcome === 'timeout' || outcome === 'failed' || outcome === 'empty') {
         const reason = outcome === 'timeout' ? String(ctl.signal.reason) : outcome === 'empty' ? 'empty answer' : failure instanceof Error ? failure.message : 'error';
         log.warn({ tutor: { model: model.name, outcome, reason } }, 'tutor answer failed');
@@ -256,7 +270,7 @@ export class TutorService {
       }
       if (breakerHeld) {
         if (outcome === 'ok') this.breaker.success();
-        else if (outcome === 'client') this.breaker.release();
+        else if (outcome === 'client' || outcome === 'refused') this.breaker.release();
         else this.breaker.failure();
       }
       const charged = this.cost({ outcome, reservation, inputEstimate, usage, outChars, received, failure });
@@ -272,8 +286,14 @@ export class TutorService {
     if (!s.reservation) return 0;
     if (s.usage) return s.usage.inputTokens + s.usage.outputTokens;
     if (s.outcome === 'ok') return s.inputEstimate + estimateTokens(s.outChars);
+    if (s.outcome === 'refused') return 0; // turned away before any work was done
     if (s.outcome === 'failed' && !s.received && s.failure instanceof ModelError) return 0;
     return s.reservation.tokens;
+  }
+
+  /** Whether students can send photos: only a model that can see them makes this true. */
+  get photos(): boolean {
+    return this.deps.model.seesPhotos;
   }
 
   /** Today's usage, for the student interface and tests. */
@@ -325,7 +345,7 @@ export class TutorService {
         [userId, input.conversationId, now],
       );
       if (!conversation) throw new Error('conversation was not saved');
-      await tx.query(`INSERT INTO tutor_messages (conversation_id, role, body, created_at) VALUES ($1, 'student', $2, $3)`, [conversation.id, input.message, now]);
+      await tx.query(`INSERT INTO tutor_messages (conversation_id, role, body, created_at) VALUES ($1, 'student', $2, $3)`, [conversation.id, input.photo ? `${input.message}\n\n${PHOTO_NOTE}` : input.message, now]);
       await tx.query(`INSERT INTO tutor_messages (conversation_id, role, body, kind, topic, created_at) VALUES ($1, 'tutor', $2, $3, $4, $5)`, [conversation.id, answer, kind, topic, now]);
     });
   }

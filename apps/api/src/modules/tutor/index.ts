@@ -10,6 +10,7 @@ import { AnthropicModel } from './anthropic-model.js';
 import type { CircuitBreaker } from '../../platform/ai/breaker.js';
 import { OfflineModel } from './offline-model.js';
 import type { QuizzesApi } from '../quizzes/index.js';
+import { PHOTO_BODY_LIMIT } from './photo.js';
 import { messageBody, TutorService } from './service.js';
 import type { TutorModel, WireEvent } from './types.js';
 
@@ -58,7 +59,10 @@ export function createTutor(deps: {
   });
   return {
     registerRoutes(app) {
-      app.post('/api/tutor/messages', { preHandler: deps.guard('student') }, async (request, reply) => {
+      app.get('/api/tutor', { preHandler: deps.guard('student') }, async () => ({ photos: service.photos }));
+
+      // Signed in first, body second: nobody else gets to send us megabytes.
+      app.post('/api/tutor/messages', { onRequest: deps.guard('student'), bodyLimit: PHOTO_BODY_LIMIT }, async (request, reply) => {
         const body = parse(messageBody, request.body);
         const stop = new AbortController();
         // The student closed the tab or pressed Stop: the connection ends before we finished writing.

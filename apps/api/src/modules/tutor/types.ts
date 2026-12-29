@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Level } from '../../platform/levels.js';
+import type { Photo } from './photo.js';
 
 /** The four topics the built-in tutor knows. A model-backed tutor can talk about anything. */
 export const TOPIC_IDS = ['chain-rule', 'integration', 'differential-equations', 'matrices'] as const;
@@ -97,6 +98,8 @@ export interface ModelRequest {
   readonly maxOutputTokens: number;
   /** Present when the student asked about a question they got wrong. */
   readonly mistake?: MistakeContext;
+  /** A photo sent with this message, usually of a question or of the student's own working. */
+  readonly photo?: Photo;
   /** The student's class, so the answer fits it. */
   readonly level?: Level;
 }
@@ -109,9 +112,22 @@ export interface TutorModel {
   readonly name: string;
   /** True when answers cost money. Only metered models count against the token budgets. */
   readonly metered: boolean;
+  /** True when the model can look at photos. */
+  readonly seesPhotos: boolean;
   /** A rough upper bound of the input tokens a request will use, for reserving budget before the call. */
   estimateInputTokens(request: ModelRequest): number;
   reply(request: ModelRequest, signal: AbortSignal): AsyncIterable<ModelEvent>;
+}
+
+/**
+ * The model is working, but would not answer this one request: the photo cannot be opened, or it declined. This says
+ * nothing about the model's health, so one student's bad photo must not count toward the circuit breaker.
+ */
+export class RequestRefused extends Error {
+  constructor(readonly reason: 'photo' | 'declined') {
+    super(reason === 'photo' ? 'the model could not open the photo' : 'the model declined to answer');
+    this.name = 'RequestRefused';
+  }
 }
 
 /** The model failed in a way worth counting toward the circuit breaker (as opposed to the student stopping). */

@@ -28,6 +28,7 @@ describe('serving the website', () => {
       assert.equal(res.statusCode, 200, url);
       assert.match(res.body, /<title>app/);
       assert.match(String(res.headers['content-security-policy']), /script-src 'self';/);
+      assert.match(String(res.headers['permissions-policy']), /microphone=\(self\)/);
       assert.equal(res.headers['cache-control'], 'no-cache');
     }
   });

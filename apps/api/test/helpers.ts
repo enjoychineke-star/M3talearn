@@ -153,9 +153,9 @@ export interface Streamed {
 }
 
 /** Asks the tutor a question the way the browser does and returns the whole streamed answer. */
-export async function ask(world: TestWorld, client: Client, message: unknown, conversationId = 'a'.repeat(32), mistake?: unknown): Promise<Streamed> {
+export async function ask(world: TestWorld, client: Client, message: unknown, conversationId = 'a'.repeat(32), mistake?: unknown, photo?: unknown): Promise<Streamed> {
   const headers: Record<string, string> = { origin: ORIGIN, cookie: [...client.cookies].map(([k, v]) => `${k}=${v}`).join('; ') };
-  const response = await world.app.inject({ method: 'POST', url: '/api/tutor/messages', headers, remoteAddress: client.ip, payload: { conversationId, message, ...(mistake === undefined ? {} : { mistake }) } });
+  const response = await world.app.inject({ method: 'POST', url: '/api/tutor/messages', headers, remoteAddress: client.ip, payload: { conversationId, message, ...(mistake === undefined ? {} : { mistake }), ...(photo === undefined ? {} : { photo }) } });
   const contentType = String(response.headers['content-type'] ?? '');
   if (!contentType.startsWith('application/x-ndjson')) {
     let error: Streamed['error'] = {};
