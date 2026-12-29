@@ -134,18 +134,20 @@ export function Tutor() {
   const [away, setAway] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const opened = useRef(false);
 
   // The dashboard and quiz pages link here with something to ask. Ask it once, then clean the address.
+  // Waiting a tick means a page that is set up twice (React does this while developing) still asks only once.
   useEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
-    const mistake = parseMistake(params.get('mistake'));
-    const question = topicQuestion(params.get('topic'));
-    if (params.size > 0) setParams({}, { replace: true });
-    if (!mistake && !question) return;
-    reset();
-    void ask(mistake ? 'Why was my answer wrong?' : (question ?? ''), mistake ?? undefined);
+    if (params.size === 0) return;
+    const timer = window.setTimeout(() => {
+      const mistake = parseMistake(params.get('mistake'));
+      const question = topicQuestion(params.get('topic'));
+      setParams({}, { replace: true });
+      if (!mistake && !question) return;
+      reset();
+      void ask(mistake ? 'Why was my answer wrong?' : (question ?? ''), mistake ?? undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [params, setParams, reset, ask]);
 
   // Follow the answer down the page unless the student has scrolled up to read.

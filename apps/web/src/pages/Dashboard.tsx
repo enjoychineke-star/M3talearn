@@ -147,6 +147,7 @@ function Focus({ items, weakest, i, onTick }: { items: FocusItem[]; weakest: Sub
         ))}
       </ul>
       <div className="focus__progress" aria-hidden="true"><span style={{ width: total ? `${Math.round((doneMinutes / total) * 100)}%` : '0%' }} /></div>
+      <Link className="focus__plan" to="/plan"><Icon name="i-calendar" /><span>Open your study plan</span></Link>
     </section>
   );
 }

@@ -92,6 +92,26 @@ describe('planner: the generator', () => {
     assert.ok(!plan.reasons.some((r) => r.includes('strongest')));
   });
 
+  it('does not claim to know a subject the student has not been quizzed on', () => {
+    const none = generatePlan(input({ subjectScores: {} }));
+    assert.match(none.reasons[0] ?? '', /You have not taken a quiz yet/);
+    const one = generatePlan(input({ subjectScores: { Calculus: 40 } }));
+    assert.match(one.reasons[0] ?? '', /Calculus is the only subject you have taken a quiz in \(40%\)/);
+    assert.match(one.reasons[1] ?? '', /not taken a quiz in 1 other subject yet/);
+    for (const plan of [none, one]) {
+      assert.ok(sessionsOf(plan).every((s) => s.priority === 'normal'), 'nothing is marked weakest');
+      assert.doesNotMatch(plan.reasons.join(' '), /70%|weakest|strongest/);
+    }
+  });
+
+  it('mixes subjects through a short week, and does not call past days rest days', () => {
+    const topics = ['Biology', 'Chemistry', 'Physics'].flatMap((subject) => [1, 2, 3, 4].map((n) => ({ id: `${subject}-${String(n)}`, name: `${subject} ${String(n)}`, subject })));
+    const plan = generatePlan(input({ topics, subjectScores: {} })); // Wednesday to Saturday
+    assert.deepEqual(sessionsOf(plan).map((s) => s.topic.id), ['Biology-1', 'Chemistry-1', 'Physics-1', 'Biology-2']);
+    assert.ok(plan.reasons.includes('1 day is left free for rest or catching up.'), 'Sunday; Monday and Tuesday have gone');
+    assert.deepEqual(sequence([2, 1, 1, 1]), [0, 1, 2, 3, 0], 'a repeat comes as late as it can');
+  });
+
   it('weighs a topic by its own accuracy once there are enough answers', () => {
     const plain = generatePlan(input({ subjectScores: { Calculus: 70, Algebra: 70 }, now: new Date('2026-11-02T05:00:00Z') }));
     const hard = generatePlan(input({ subjectScores: { Calculus: 70, Algebra: 70 }, topicAnswers: { integration: { correct: 1, total: 10 } }, now: new Date('2026-11-02T05:00:00Z') }));

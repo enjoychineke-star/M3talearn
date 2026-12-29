@@ -24,7 +24,7 @@ export interface QuizResult {
   readonly review: readonly { prompt: string; difficulty: Difficulty; correct: boolean; yourAnswer: string; correctAnswer: string; explanation: string }[];
   readonly evaluation: {
     readonly confidence: { before: number; after: number };
-    readonly subject: { name: string; before: number; after: number };
+    readonly subject: { name: string; before: number | null; after: number };
     readonly reasons: readonly string[];
   };
 }
@@ -54,7 +54,8 @@ export interface HistoryAttempt {
   readonly percent: number;
   readonly confidenceBefore: number;
   readonly confidenceAfter: number;
-  readonly subjectBefore: number;
+  /** Null when this was the first quiz in the subject. */
+  readonly subjectBefore: number | null;
   readonly subjectAfter: number;
 }
 
@@ -323,7 +324,7 @@ export class QuizService {
     const since = new Date(now.getTime() - HISTORY_DAYS * 86_400_000);
     const [topics, attempts, conf, subjects, answers] = await Promise.all([
       this.classTopics(level),
-      this.db.query<{ topic_id: string; subject: string; started_at: Date; finished_at: Date; percent: number; confidence_before: number; confidence_after: number; subject_before: number; subject_after: number }>(
+      this.db.query<{ topic_id: string; subject: string; started_at: Date; finished_at: Date; percent: number; confidence_before: number; confidence_after: number; subject_before: number | null; subject_after: number }>(
         `SELECT a.topic_id, t.subject, a.started_at, a.finished_at, a.percent, a.confidence_before, a.confidence_after, a.subject_before, a.subject_after
            FROM quiz_attempts a JOIN topics t ON t.id = a.topic_id
           WHERE a.user_id = $1 AND a.status = 'done' AND a.finished_at >= $2
@@ -377,10 +378,15 @@ export class QuizService {
     await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`eval:${attempt.user_id}`]);
     const conf = await tx.first<{ confidence: number }>('SELECT confidence FROM student_confidence WHERE user_id = $1', [attempt.user_id]);
     const subj = await tx.first<{ score: number }>('SELECT score FROM student_subjects WHERE user_id = $1 AND subject = $2', [attempt.user_id, topic.subject]);
+    const earlier = await tx.first<{ n: number }>(
+      "SELECT count(*)::int AS n FROM quiz_attempts a JOIN topics t ON t.id = a.topic_id WHERE a.user_id = $1 AND a.status = 'done' AND t.subject = $2",
+      [attempt.user_id, topic.subject],
+    );
     const records: AnswerRecord[] = answers.map((a) => ({ difficulty: a.difficulty, correct: a.correct, ms: a.ms }));
     const evaluation: Evaluation = evaluateQuiz({
       confidence: conf?.confidence ?? STARTING_CONFIDENCE,
-      subjectScore: subj?.score ?? STARTING_SUBJECT_SCORE,
+      subjectScore: subj?.score ?? null,
+      subjectQuizzes: earlier?.n ?? 0,
       subjectName: topic.subject,
       answers: records,
     });

@@ -18,8 +18,11 @@ const SETTINGS: NavItem = { to: '/settings', label: 'Settings', icon: 'i-setting
 const NAV: Readonly<Record<Role, readonly NavItem[]>> = {
   student: [
     { to: '/dashboard', label: 'Dashboard', icon: 'i-dashboard' },
+    { to: '/plan', label: 'Study plan', icon: 'i-calendar' },
     { to: '/quiz', label: 'Quizzes', icon: 'i-quiz' },
     { to: '/tutor', label: 'AI Tutor', icon: 'i-tutor' },
+    { to: '/notes', label: 'Notes', icon: 'i-notes' },
+    { to: '/flashcards', label: 'Flashcards', icon: 'i-cards' },
     SETTINGS,
   ],
   teacher: [{ to: '/dashboard', label: 'Teacher dashboard', icon: 'i-class' }, SETTINGS],

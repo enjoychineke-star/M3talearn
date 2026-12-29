@@ -8,17 +8,21 @@ import { Background } from './ui/Scene';
 import { ToastProvider } from './ui/Toasts';
 import authCss from './styles/styles.css?url';
 import dashboardCss from './styles/dashboard.css?url';
+import flashcardsCss from './styles/flashcards.css?url';
 import mathCss from './styles/math.css?url';
+import notesCss from './styles/notes.css?url';
+import plannerCss from './styles/planner.css?url';
 import quizCss from './styles/quiz.css?url';
 import shellCss from './styles/shell.css?url';
+import studykitCss from './styles/studykit.css?url';
 import tutorCss from './styles/tutor.css?url';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/scene.css';
 import './styles/web.css';
 
-// Together these are about 15 kB. Having them ready means no page waits for its styles on a slow connection.
-fetchEarly([authCss, shellCss, dashboardCss, quizCss, mathCss, tutorCss]);
+// Together these are about 20 kB. Having them ready means no page waits for its styles on a slow connection.
+fetchEarly([authCss, shellCss, dashboardCss, quizCss, mathCss, tutorCss, plannerCss, studykitCss, notesCss, flashcardsCss]);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html must contain #root');

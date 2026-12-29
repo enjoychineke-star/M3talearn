@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { after, before, describe, it } from 'node:test';
 import { evaluateQuiz, MAX_SWING, nextDifficulty } from '../src/modules/quizzes/evaluator.js';
 import { signedIn, startWorld, type Client, type TestWorld } from './helpers.js';
@@ -113,7 +114,8 @@ describe('quiz flow', () => {
     assert.equal(r.evaluation.confidence.before, 60);
     assert.ok(r.evaluation.confidence.after > 60 && r.evaluation.confidence.after <= 60 + MAX_SWING);
     assert.equal(r.evaluation.subject.name, 'Mathematics');
-    assert.ok(r.evaluation.subject.after > 70);
+    assert.equal(r.evaluation.subject.before, null, 'nothing is assumed before the first quiz');
+    assert.equal(r.evaluation.subject.after, 100);
     assert.ok(r.evaluation.reasons.length >= 3);
     for (const a of answers.slice(0, 4)) assert.ok(a.next && !a.result, 'exactly one of next / result');
 
@@ -221,29 +223,39 @@ describe('evaluator rules', () => {
   const answers = (n: number, correct: boolean, difficulty: 1 | 2 | 3 = 2, ms = 9000) => Array.from({ length: n }, () => ({ difficulty, correct, ms }));
 
   it('moves confidence by at most 12 either way', () => {
-    const up = evaluateQuiz({ confidence: 10, subjectScore: 70, subjectName: 'Calculus', answers: answers(5, true, 3) });
+    const up = evaluateQuiz({ confidence: 10, subjectScore: 70, subjectQuizzes: 3, subjectName: 'Calculus', answers: answers(5, true, 3) });
     assert.equal(up.confidenceAfter, 22);
     assert.ok(up.reasons.some((r) => r.includes('at most 12')));
-    const down = evaluateQuiz({ confidence: 95, subjectScore: 70, subjectName: 'Calculus', answers: answers(5, false, 1) });
+    const down = evaluateQuiz({ confidence: 95, subjectScore: 70, subjectQuizzes: 3, subjectName: 'Calculus', answers: answers(5, false, 1) });
     assert.equal(down.confidenceAfter, 83);
   });
 
   it('keeps confidence between 5 and 98', () => {
-    assert.equal(evaluateQuiz({ confidence: 97, subjectScore: 70, subjectName: 'X', answers: answers(5, true, 3) }).confidenceAfter, 98);
-    assert.equal(evaluateQuiz({ confidence: 6, subjectScore: 70, subjectName: 'X', answers: answers(5, false, 1) }).confidenceAfter, 5);
+    assert.equal(evaluateQuiz({ confidence: 97, subjectScore: 70, subjectQuizzes: 3, subjectName: 'X', answers: answers(5, true, 3) }).confidenceAfter, 98);
+    assert.equal(evaluateQuiz({ confidence: 6, subjectScore: 70, subjectQuizzes: 3, subjectName: 'X', answers: answers(5, false, 1) }).confidenceAfter, 5);
   });
 
   it('gives half credit for a fast right answer on medium or hard, but not on easy', () => {
-    const slow = evaluateQuiz({ confidence: 60, subjectScore: 70, subjectName: 'X', answers: answers(5, true, 2, 9000) });
-    const fast = evaluateQuiz({ confidence: 60, subjectScore: 70, subjectName: 'X', answers: answers(5, true, 2, 400) });
+    const slow = evaluateQuiz({ confidence: 60, subjectScore: 70, subjectQuizzes: 3, subjectName: 'X', answers: answers(5, true, 2, 9000) });
+    const fast = evaluateQuiz({ confidence: 60, subjectScore: 70, subjectQuizzes: 3, subjectName: 'X', answers: answers(5, true, 2, 400) });
     assert.ok(fast.confidenceAfter < slow.confidenceAfter);
-    const easyFast = evaluateQuiz({ confidence: 60, subjectScore: 70, subjectName: 'X', answers: answers(5, true, 1, 400) });
-    const easySlow = evaluateQuiz({ confidence: 60, subjectScore: 70, subjectName: 'X', answers: answers(5, true, 1, 9000) });
+    const easyFast = evaluateQuiz({ confidence: 60, subjectScore: 70, subjectQuizzes: 3, subjectName: 'X', answers: answers(5, true, 1, 400) });
+    const easySlow = evaluateQuiz({ confidence: 60, subjectScore: 70, subjectQuizzes: 3, subjectName: 'X', answers: answers(5, true, 1, 9000) });
     assert.equal(easyFast.confidenceAfter, easySlow.confidenceAfter);
   });
 
-  it('blends the subject average 75/25 and weights by difficulty', () => {
-    const e = evaluateQuiz({ confidence: 60, subjectScore: 80, subjectName: 'X', answers: [{ difficulty: 3, correct: true, ms: 9000 }, { difficulty: 1, correct: false, ms: 9000 }] });
+  it('starts a subject from its first quiz, never from an assumed score', () => {
+    const one = evaluateQuiz({ confidence: 60, subjectScore: null, subjectQuizzes: 0, subjectName: 'Biology', answers: [...answers(1, true, 1), ...answers(4, false, 1)] });
+    assert.deepEqual([one.subjectBefore, one.subjectAfter], [null, 20]);
+    assert.ok(one.reasons.includes('This is your first Biology quiz, so your average there starts at 20%.'));
+    const two = evaluateQuiz({ confidence: 60, subjectScore: 20, subjectQuizzes: 1, subjectName: 'Biology', answers: answers(5, true, 2) });
+    assert.equal(two.subjectAfter, 60, 'the plain average of 20 and 100');
+    const same = evaluateQuiz({ confidence: 60, subjectScore: 100, subjectQuizzes: 9, subjectName: 'Biology', answers: answers(5, true, 2) });
+    assert.ok(same.reasons.includes('Your Biology average stays at 100%.'));
+  });
+
+  it('settles into a 75/25 blend and weights by difficulty', () => {
+    const e = evaluateQuiz({ confidence: 60, subjectScore: 80, subjectQuizzes: 3, subjectName: 'X', answers: [{ difficulty: 3, correct: true, ms: 9000 }, { difficulty: 1, correct: false, ms: 9000 }] });
     assert.equal(e.percent, 75);
     assert.equal(e.subjectAfter, Math.round(80 * 0.75 + 75 * 0.25));
   });
@@ -253,5 +265,20 @@ describe('evaluator rules', () => {
     assert.equal(nextDifficulty(3, true), 3);
     assert.equal(nextDifficulty(2, false), 1);
     assert.equal(nextDifficulty(1, false), 1);
+  });
+});
+
+describe('averages from before the first quiz counted on its own', () => {
+  it('are worked out again from the quizzes', async () => {
+    const { id } = await signedIn(w, 'student');
+    const add = (topic: string, day: number, percent: number) => w.db.query(
+      `INSERT INTO quiz_attempts (user_id, topic_id, status, finished_at, correct, total, percent, confidence_before, confidence_after, subject_before, subject_after)
+       VALUES ($1, $2, 'done', now() - $3 * interval '1 day', 1, 5, $4, 60, 60, 70, 70)`, [id, topic, day, percent]);
+    for (const [day, percent] of [[5, 20], [4, 100], [3, 60], [2, 100], [1, 100]] as const) await add('chain-rule', day, percent);
+    await w.db.query("INSERT INTO student_subjects (user_id, subject, score) VALUES ($1, 'Mathematics', 70)", [id]);
+    await w.db.query(await readFile(new URL('../src/modules/quizzes/migrations/005_true_subject_scores.sql', import.meta.url), 'utf8'));
+    const rows = await w.db.query<{ b: number | null; a: number }>('SELECT subject_before AS b, subject_after AS a FROM quiz_attempts WHERE user_id = $1 ORDER BY finished_at', [id]);
+    assert.deepEqual(rows.map((r) => [r.b, r.a]), [[null, 20], [20, 60], [60, 60], [60, 70], [70, 78]]);
+    assert.equal((await w.db.first<{ score: number }>('SELECT score FROM student_subjects WHERE user_id = $1', [id]))?.score, 78);
   });
 });

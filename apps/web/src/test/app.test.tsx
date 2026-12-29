@@ -1,12 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { App } from '../App';
-import { SessionProvider } from '../lib/session';
-import type { Dashboard, User } from '../lib/types';
-import { ToastProvider } from '../ui/Toasts';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Dashboard } from '../lib/types';
+import { ADA, open, type Answer } from './open';
 
-const ADA: User = { id: 'u1', name: 'Ada Okafor', email: 'ada@school.test', role: 'student', level: 'ss2' };
 const DASH: Dashboard = {
   student: { name: 'Ada Okafor' },
   streak: { days: 0, deltaWeek: 0 },
@@ -17,20 +13,6 @@ const DASH: Dashboard = {
   subjects: [{ name: 'Mathematics', score: 80, tried: true }, { name: 'Biology', score: 70, tried: false }],
   weekly: Array.from({ length: 7 }, (_, i) => ({ date: `2026-12-2${i}`, minutes: 0 })),
 };
-type Answer = [status: number, body?: unknown];
-
-/** Opens the app at an address with a pretend API. Returns what was sent to it. */
-function open(path: string, routes: Record<string, Answer>) {
-  const sent: { key: string; body: unknown }[] = [];
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    const key = `${init.method} ${url.split('?')[0]}`;
-    sent.push({ key, body: init.body ? JSON.parse(String(init.body)) : undefined });
-    const [status, body] = routes[key] ?? (key === 'GET /api/announcements' ? [200, { announcements: [] }] : [404, {}]);
-    return new Response(status === 204 ? null : JSON.stringify(body), { status });
-  });
-  render(<MemoryRouter initialEntries={[path]}><SessionProvider><ToastProvider><App /></ToastProvider></SessionProvider></MemoryRouter>);
-  return sent;
-}
 const OUT: Answer = [401, { error: { code: 'unauthorized', message: 'Sign in to continue.' } }];
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 afterEach(cleanup);

@@ -100,11 +100,25 @@ export function allocate(total: number, weights: readonly number[]): number[] {
   return counts;
 }
 
-/** Orders sessions so a topic never repeats back to back unless nothing else is left. */
+/** One topic from each subject in turn, so a short week still touches every subject it can. */
+export function mixSubjects(topics: readonly TopicInfo[]): TopicInfo[] {
+  const turn = new Map<string, number>();
+  return topics
+    .map((topic) => {
+      const n = turn.get(topic.subject) ?? 0;
+      turn.set(topic.subject, n + 1);
+      return { topic, n };
+    })
+    .sort((a, b) => a.n - b.n)
+    .map((x) => x.topic);
+}
+
+/** Orders sessions so a topic never repeats back to back unless nothing else is left, and comes round again as late as it can. */
 export function sequence(counts: readonly number[]): number[] {
   const remaining = [...counts];
   const total = remaining.reduce((a, b) => a + b, 0);
   const out: number[] = [];
+  const lastAt = counts.map(() => -1);
   let previous = -1;
   for (let n = 0; n < total; n++) {
     let best = -1;
@@ -112,10 +126,12 @@ export function sequence(counts: readonly number[]): number[] {
     for (let i = 0; i < remaining.length; i++) {
       const left = remaining[i] ?? 0;
       if (left === 0 || (i === previous && othersLeft)) continue;
-      if (best === -1 || left > (remaining[best] ?? 0)) best = i;
+      const most = remaining[best] ?? 0;
+      if (best === -1 || left > most || (left === most && (lastAt[i] ?? -1) < (lastAt[best] ?? -1))) best = i;
     }
     out.push(best);
     remaining[best] = (remaining[best] ?? 0) - 1;
+    lastAt[best] = n;
     previous = best;
   }
   return out;
@@ -151,15 +167,19 @@ export function generatePlan(input: GenerateInput): GeneratedPlan {
   const score = (subject: string): number => input.subjectScores[subject] ?? input.defaultScore;
   // "Regenerate" rotates which equally weak topic is served first, so the week comes out different.
   const shift = topics.length === 0 ? 0 : ((input.variation % topics.length) + topics.length) % topics.length;
-  const ordered = [...topics.slice(shift), ...topics.slice(0, shift)];
+  const mixed = mixSubjects(topics);
+  const ordered = [...mixed.slice(shift), ...mixed.slice(0, shift)];
   const weakness = (topic: TopicInfo): number => {
     const answers = input.topicAnswers[topic.id];
     const own = answers && answers.total >= MIN_TOPIC_ANSWERS ? (answers.correct / answers.total) * 100 : null;
     return own === null ? score(topic.subject) : (score(topic.subject) + own) / 2;
   };
   const subjects = [...new Set(topics.map((t) => t.subject))].sort((a, b) => score(a) - score(b) || a.localeCompare(b));
-  const weakestSubject = subjects[0] ?? '';
-  const strongestSubject = subjects[subjects.length - 1] ?? '';
+  // Only subjects with a real score can be called weak or strong, and only against each other.
+  const tried = subjects.filter((s) => input.subjectScores[s] !== undefined);
+  const lowest = tried[0];
+  const highest = tried[tried.length - 1];
+  const weakest = lowest !== undefined && highest !== undefined && score(lowest) < score(highest) ? lowest : null;
   const order = sequence(allocate(slots.length, ordered.map((t) => Math.max(5, 100 - weakness(t)))));
 
   const byDate = new Map<string, PlannedSession>();
@@ -170,7 +190,7 @@ export function generatePlan(input: GenerateInput): GeneratedPlan {
       start: fromMinutes(startMinutes),
       end: fromMinutes(startMinutes + constraints.sessionMinutes),
       topic,
-      priority: topic.subject === weakestSubject ? 'high' : 'normal',
+      priority: topic.subject === weakest ? 'high' : 'normal',
       tasks: shape.map((t) => ({ ...t })),
       minutes: constraints.sessionMinutes,
     });
@@ -183,20 +203,25 @@ export function generatePlan(input: GenerateInput): GeneratedPlan {
   });
   const planned = days.flatMap((d) => d.sessions);
   const weakSessions = planned.filter((s) => s.priority === 'high').length;
-  const strongSessions = planned.length - weakSessions;
+  const strongSessions = planned.filter((s) => s.topic.subject === highest).length;
   const revision = shape.find((t) => t.kind === 'revision')?.minutes ?? 0;
   const backToBack = planned.some((s, i) => i > 0 && planned[i - 1]?.topic.id === s.topic.id);
-  const restDays = days.filter((d) => d.sessions.length === 0 && !occupied.has(d.date)).length;
+  const restDays = days.filter((d) => d.date >= today && d.sessions.length === 0 && !occupied.has(d.date)).length;
 
   const reasons: string[] = [];
   if (planned.length > 0) {
-    const level = score(weakestSubject) === score(strongestSubject);
-    reasons.push(level
-      ? `Your subjects are level at ${score(weakestSubject)}%, so ${plural(planned.length, 'session is', 'sessions are')} shared between them, and the topics you have found hardest come first.`
-      : `${weakestSubject} is your weakest subject (${score(weakestSubject)}%), so it gets ${weakSessions} of your ${plural(planned.length, 'session', 'sessions')}.`);
-    if (!level && strongSessions > 0) {
-      reasons.push(`${strongestSubject} is your strongest (${score(strongestSubject)}%), so ${plural(strongSessions, 'session keeps', 'sessions keep')} it sharp without taking time from ${weakestSubject}.`);
+    if (lowest === undefined || highest === undefined) {
+      reasons.push('You have not taken a quiz yet, so your time is shared between your subjects. Take a few, and your next plan can give more time where you need it.');
+    } else if (weakest !== null) {
+      reasons.push(`${weakest} is your weakest subject (${score(weakest)}%), so it gets ${weakSessions} of your ${plural(planned.length, 'session', 'sessions')}.`);
+      if (strongSessions > 0) reasons.push(`${highest} is your strongest (${score(highest)}%), so ${plural(strongSessions, 'session keeps', 'sessions keep')} it sharp without taking time from ${weakest}.`);
+    } else if (tried.length > 1) {
+      reasons.push(`Your subjects are level at ${score(lowest)}%, so ${plural(planned.length, 'session is', 'sessions are')} shared between them, and the topics you have found hardest come first.`);
+    } else {
+      reasons.push(`${lowest} is the only subject you have taken a quiz in (${score(lowest)}%). The topics you have found hardest come first.`);
     }
+    const untried = subjects.length - tried.length;
+    if (tried.length > 0 && untried > 0) reasons.push(`You have not taken a quiz in ${plural(untried, 'other subject', 'other subjects')} yet. Try one, and your next plan will fit you better.`);
     reasons.push(`Each session ends with ${revision} minutes of revision. Reviewing on the same day is what makes a topic stick.`);
     if (!backToBack && planned.length > 1) reasons.push('No topic appears on two days in a row, so you get a day to forget a little and recall it harder.');
     if (restDays > 0) reasons.push(`${plural(restDays, 'day is', 'days are')} left free for rest or catching up.`);

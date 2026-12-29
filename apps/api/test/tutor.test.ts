@@ -497,6 +497,15 @@ describe('tutor: stopping and cleaning up', () => {
     assert.equal(await spent(w, s.id), 0);
   });
 
+  it('does not count a page closed before the answer began as a failure', async () => {
+    const s = await signedIn(w, 'student');
+    const silent = new ScriptedModel(false, async function* () {
+      /* a model that sees the student has gone and says nothing */
+    });
+    const service = serviceFor(silent);
+    for (let i = 0; i < 8; i++) assert.equal((await service.answer(s.id, input, AbortSignal.abort()).next()).done, true);
+  });
+
   it('drops old conversations and spent budgets', async () => {
     const s = await signedIn(w, 'student');
     const convo = await w.db.first<{ id: string }>(

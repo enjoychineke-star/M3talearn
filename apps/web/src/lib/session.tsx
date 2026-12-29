@@ -1,4 +1,5 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { tabStore } from './store';
 import { api, ApiError, messageOf, whenSignedOut } from './api';
 import type { User } from './types';
 
@@ -38,6 +39,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signedIn: (user) => setState({ status: 'in', user }),
       signOut: async () => {
         await api('POST', '/auth/logout');
+        tabStore.clear(); // unsaved notes and tutor chats must not be left on a shared computer
         setState({ status: 'out' });
       },
     }),

@@ -14,7 +14,7 @@ const NOW = new Date('2026-11-08T12:00:00Z'); // a Sunday
 const UTC: Clock = { now: NOW, timeZone: 'UTC' };
 
 /** A finished quiz `daysAgo` days before NOW (at 10:00 UTC), taking `minutes`. */
-function quiz(daysAgo: number, topicId: string, o: { minutes?: number; percent?: number; conf?: [number, number]; subj?: [number, number] } = {}): HistoryAttempt {
+function quiz(daysAgo: number, topicId: string, o: { minutes?: number; percent?: number; conf?: [number, number]; subj?: [number | null, number] } = {}): HistoryAttempt {
   const topic = TOPICS.find((t) => t.id === topicId);
   const finished = new Date(NOW.getTime() - daysAgo * 86_400_000 - 2 * 3_600_000);
   return {
@@ -25,7 +25,7 @@ function quiz(daysAgo: number, topicId: string, o: { minutes?: number; percent?:
     percent: o.percent ?? 70,
     confidenceBefore: o.conf?.[0] ?? 60,
     confidenceAfter: o.conf?.[1] ?? 60,
-    subjectBefore: o.subj?.[0] ?? 70,
+    subjectBefore: o.subj ? o.subj[0] : null,
     subjectAfter: o.subj?.[1] ?? 70,
   };
 }
@@ -157,11 +157,11 @@ describe('insights: today\'s focus', () => {
 
 describe('insights: analytics numbers', () => {
   const attempts = [
-    quiz(40, 'chain-rule', { percent: 50, conf: [60, 62], subj: [70, 66] }),
+    quiz(40, 'chain-rule', { percent: 50, conf: [60, 62], subj: [null, 66] }),
     quiz(20, 'chain-rule', { percent: 60, conf: [62, 66], subj: [66, 68] }),
     quiz(9, 'integration', { percent: 40, conf: [66, 64], subj: [68, 64] }),
     quiz(2, 'chain-rule', { percent: 90, conf: [64, 72], subj: [64, 70] }),
-    quiz(1, 'matrices', { percent: 80, conf: [72, 75], subj: [70, 76] }),
+    quiz(1, 'matrices', { percent: 80, conf: [72, 75], subj: [null, 76] }),
   ];
   const answers = { 'chain-rule': { correct: 9, total: 15 }, integration: { correct: 2, total: 5 }, matrices: { correct: 4, total: 5 } };
   const a = buildAnalytics(history(attempts, { answers, subjectScores: { Calculus: 70, Algebra: 76 } }), UTC);
@@ -181,6 +181,8 @@ describe('insights: analytics numbers', () => {
     assert.equal(a.weeks[7]?.quizzes, 2);
     assert.equal(a.weeks[7]?.minutes, 10);
     assert.equal(a.weeks[7]?.avgScore, Math.round((70 + 76) / 2));
+    assert.equal(a.weeks[6]?.avgScore, 64, 'only Calculus had been tried by then');
+    assert.equal(a.weeks[0]?.avgScore, null, 'before the first quiz there is no average');
     assert.equal(a.months.length, 6);
     assert.equal(a.months[5]?.month, '2026-11');
     assert.equal(a.months[0]?.month, '2026-06');
@@ -194,7 +196,7 @@ describe('insights: analytics numbers', () => {
     assert.deepEqual([calculus?.score, calculus?.previous], [70, 66]);
     assert.equal(calculus?.minutes, 5 + 5 + 5, 'quizzes in the last 30 days: 20, 9 and 2 days ago');
     const algebra = a.subjects.find((s) => s.name === 'Algebra');
-    assert.deepEqual([algebra?.score, algebra?.previous], [76, 70]);
+    assert.deepEqual([algebra?.score, algebra?.previous], [76, null], 'first tried yesterday, so there is nothing to compare with');
   });
 
   it('ranks weak concepts by accuracy, with a trend from the latest quiz', () => {
@@ -227,7 +229,7 @@ describe('insights: analytics numbers', () => {
     assert.equal(none.heatmap.days.every((d) => d.minutes === 0), true);
     assert.equal(none.weakConcepts.length, 0);
     assert.equal(none.growth.every((g) => g.confidence === 60), true);
-    assert.equal(none.weeks.every((w) => w.avgScore === 70 && w.quizzes === 0), true);
+    assert.equal(none.weeks.every((w) => w.avgScore === null && w.quizzes === 0), true);
     assert.equal(none.practice.average, null);
     assert.equal(none.practice.topicsPractised, 0);
   });

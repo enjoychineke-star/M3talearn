@@ -99,21 +99,21 @@ class Timeline {
     return this.attempts.filter((a) => a.day >= from && a.day <= to);
   }
 
-  /** The subject's score at the end of `day`. Before the first quiz it is what the first quiz started from. */
-  subjectAt(subject: string, day: string): number {
+  /** The subject's score at the end of `day`, or null if the student had not been quizzed on it by then. */
+  subjectAt(subject: string, day: string): number | null {
     const mine = this.attempts.filter((a) => a.subject === subject);
     let latest: Dated | undefined;
     for (const a of mine) if (a.day <= day) latest = a;
     if (latest) return latest.subjectAfter;
     const first = mine[0];
     if (first) return first.subjectBefore;
-    return this.h.subjectScores[subject] ?? STARTING_SUBJECT_SCORE;
+    return this.h.subjectScores[subject] ?? null;
   }
 
-  averageAt(day: string): number {
-    if (this.subjects.length === 0) return STARTING_SUBJECT_SCORE;
-    const total = this.subjects.reduce((sum, s) => sum + this.subjectAt(s, day), 0);
-    return Math.round(total / this.subjects.length);
+  /** Across the subjects tried by then. Null before the first quiz. */
+  averageAt(day: string): number | null {
+    const scores = this.subjects.map((s) => this.subjectAt(s, day)).filter((s) => s !== null);
+    return scores.length === 0 ? null : Math.round(scores.reduce((sum, s) => sum + s, 0) / scores.length);
   }
 
   confidenceAt(day: string): number {
@@ -182,6 +182,7 @@ export interface DashboardOverview {
   practice: Practice;
   confidence: { percent: number; delta: number; deltaLabel: string };
   focus: FocusItem[];
+  /** `score` means nothing until `tried` is true. */
   subjects: Array<{ name: string; score: number; tried: boolean }>;
   weekly: Array<{ date: string; minutes: number }>;
 }
@@ -208,7 +209,7 @@ function pickFocus(h: QuizHistory, t: Timeline, marks: ReadonlyMap<string, Focus
   for (const a of t.attemptsOn(t.today)) lastQuiz.set(a.topicId, a.finishedAt);
   return h.topics
     .map((topic) => {
-      const score = t.subjectAt(topic.subject, addDays(t.today, -1));
+      const score = t.subjectAt(topic.subject, addDays(t.today, -1)) ?? STARTING_SUBJECT_SCORE;
       const earlier = t.percentsBefore(topic.id, t.today);
       return { topic, score, accuracy: earlier.length > 0 ? earlier.reduce((a, b) => a + b, 0) / earlier.length : -1 };
     })
@@ -243,7 +244,7 @@ export function buildDashboard(h: QuizHistory, marks: ReadonlyMap<string, FocusM
     practice: practiceOf(h, level),
     confidence: { percent: t.confidenceAt(today), delta: t.confidenceAt(today) - t.confidenceAt(addDays(today, -7)), deltaLabel: 'since last week' },
     focus: plan && plan.today.length > 0 ? plannedFocus(plan.today) : pickFocus(h, t, marks),
-    subjects: t.subjectNames.map((subject) => ({ name: subject, score: t.subjectAt(subject, today), tried: t.tried(subject) })),
+    subjects: t.subjectNames.map((subject) => ({ name: subject, score: t.subjectAt(subject, today) ?? STARTING_SUBJECT_SCORE, tried: t.tried(subject) })),
     weekly: Array.from({ length: 7 }, (_, i) => {
       const date = addDays(today, i - 6);
       return { date, minutes: t.minutesOn(date) };
@@ -259,9 +260,9 @@ type Trend = 'up' | 'down' | 'flat';
 
 export interface Analytics {
   heatmap: { days: Array<{ date: string; minutes: number }> };
-  weeks: Array<{ weekStart: string; minutes: number; avgScore: number; quizzes: number; current: boolean }>;
-  months: Array<{ month: string; minutes: number; avgScore: number; current: boolean }>;
-  subjects: Array<{ name: string; score: number; previous: number; minutes: number; tried: boolean }>;
+  weeks: Array<{ weekStart: string; minutes: number; avgScore: number | null; quizzes: number; current: boolean }>;
+  months: Array<{ month: string; minutes: number; avgScore: number | null; current: boolean }>;
+  subjects: Array<{ name: string; score: number; previous: number | null; minutes: number; tried: boolean }>;
   weakConcepts: Array<{ concept: string; subject: string; quizTopic: string | null; accuracy: number; attempts: number; trend: Trend }>;
   growth: Array<{ weekStart: string; confidence: number }>;
   practice: Practice;
@@ -296,7 +297,7 @@ export function buildAnalytics(h: QuizHistory, clock: Clock, plan?: PlanInput, l
   const windowStart = addDays(today, -29);
   const subjects = t.subjectNames.map((name) => ({
     name,
-    score: t.subjectAt(name, today),
+    score: t.subjectAt(name, today) ?? STARTING_SUBJECT_SCORE,
     previous: t.subjectAt(name, monthAgo),
     minutes: t.inRange(windowStart, today).filter((a) => a.subject === name).reduce((sum, a) => sum + a.minutes, 0),
     tried: t.tried(name),

@@ -15,6 +15,13 @@ const make = (storage: () => Storage) => ({
       /* it is only a convenience */
     }
   },
+  clear(): void {
+    try {
+      storage().clear();
+    } catch {
+      /* nothing was kept */
+    }
+  },
 });
 
 export const localStore = make(() => window.localStorage);

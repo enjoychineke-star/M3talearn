@@ -28,3 +28,12 @@ export const parseDay = (iso: string): Date => {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1, 12);
 };
+
+/** A date as "2026-12-28", in the student's own time zone. */
+export const isoDay = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** "28 Dec 2026, 14:05", in the reader's own style. */
+export const when = (iso: string): string => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+
+/** "1 card", "1,200 cards" */
+export const count = (n: number, one: string, many?: string): string => `${n.toLocaleString()} ${plural(n, one, many)}`;

@@ -4,9 +4,12 @@ import { localStore } from './lib/store';
 import { AuthLayout } from './pages/AuthLayout';
 import { ChooseClass } from './pages/ChooseClass';
 import { Dashboard } from './pages/Dashboard';
+import { FlashcardDeck, Flashcards, StudyDeck } from './pages/Flashcards';
 import { Forgot } from './pages/Forgot';
 import { Login } from './pages/Login';
+import { Notes } from './pages/Notes';
 import { INTRO_SEEN, Onboarding } from './pages/Onboarding';
+import { Planner } from './pages/Planner';
 import { QuizPage } from './pages/Quiz';
 import { Reset } from './pages/Reset';
 import { Settings } from './pages/Settings';
@@ -71,6 +74,11 @@ export function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="quiz" element={<QuizPage />} />
           <Route path="tutor" element={<Tutor />} />
+          <Route path="plan" element={<Planner />} />
+          <Route path="notes" element={<Notes />} />
+          <Route path="flashcards" element={<Flashcards />} />
+          <Route path="flashcards/:deckId" element={<FlashcardDeck />} />
+          <Route path="flashcards/:deckId/study" element={<StudyDeck />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

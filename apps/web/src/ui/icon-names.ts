@@ -38,4 +38,9 @@ export type IconName =
   | 'i-star'
   | 'i-bulb'
   | 'i-list'
-  | 'i-sigma';
+  | 'i-sigma'
+  | 'i-book'
+  | 'i-download'
+  | 'i-loop'
+  | 'i-moon'
+  | 'i-target';

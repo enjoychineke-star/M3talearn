@@ -41,7 +41,7 @@ export interface PlanOut {
   days: Array<{
     date: string;
     label: string;
-    sessions: Array<{ id: string; start: string; end: string; topic: string; subject: string; priority: 'high' | 'normal'; tasks: Task[]; done: boolean }>;
+    sessions: Array<{ id: string; start: string; end: string; topicId: string; topic: string; subject: string; priority: 'high' | 'normal'; tasks: Task[]; done: boolean }>;
   }>;
 }
 
@@ -216,7 +216,7 @@ export class PlannerService {
         sessions: sessions
           .filter((s) => s.day === date)
           .sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time))
-          .map((s) => ({ id: s.id, start: s.start_time, end: s.end_time, topic: s.topic, subject: s.subject, priority: s.priority, tasks: s.tasks, done: s.done })),
+          .map((s) => ({ id: s.id, start: s.start_time, end: s.end_time, topicId: s.topic_id, topic: s.topic, subject: s.subject, priority: s.priority, tasks: s.tasks, done: s.done })),
       };
     });
     return { id: plan.id, weekStart: plan.week_start, generatedAt: plan.generated_at.toISOString(), summary: plan.summary, reasons: plan.reasons, constraints: plan.constraints, days };

@@ -34,8 +34,23 @@ export interface QuizResult {
   total: number;
   topic: string;
   review: { prompt: string; difficulty: Difficulty; correct: boolean; yourAnswer: string; correctAnswer: string; explanation: string }[];
-  evaluation: { confidence: { before: number; after: number }; subject: { name: string; before: number; after: number }; reasons: string[] };
+  evaluation: { confidence: { before: number; after: number }; subject: { name: string; before: number | null; after: number }; reasons: string[] };
 }
 export interface AnswerOutcome { correct: boolean; correctOptionId: string; explanation: string; next: Question | null; result: QuizResult | null }
+
+export interface Availability { days: number[]; startTime: string; sessionMinutes: number }
+export type PlanTask = { kind: 'learn' | 'revision'; minutes: number } | { kind: 'questions'; count: number; minutes: number };
+export interface PlanSession { id: string; start: string; end: string; topicId: string; topic: string; subject: string; priority: 'high' | 'normal'; tasks: PlanTask[]; done: boolean }
+export interface PlanDay { date: string; label: string; sessions: PlanSession[] }
+export interface Plan { id: string; weekStart: string; summary: string; reasons: string[]; constraints: Availability; days: PlanDay[] }
+
+export interface NoteSummary { id: string; title: string; preview: string; chars: number; updatedAt: string }
+export interface Note { id: string; title: string; body: string; updatedAt: string }
+export interface NoteList { notes: NoteSummary[]; limit: number }
+
+export interface Deck { id: string; title: string; noteId: string | null; noteTitle: string | null; total: number; due: number; fresh: number }
+export interface Card { id: string; front: string; back: string; quote: string | null; origin: 'ai' | 'basic' | 'you'; dueAt: string | null }
+export interface StudyCard { id: string; front: string; back: string; quote: string | null; state: 'new' | 'due' }
+export interface Made { deck: Deck | null; created: Card[]; dropped: number; duplicates: number; mode: 'ai' | 'basic' }
 
 export interface Announcement { id: string; title: string; body: string; level: 'info' | 'important' }

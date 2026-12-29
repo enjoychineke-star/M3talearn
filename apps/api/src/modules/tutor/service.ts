@@ -217,7 +217,8 @@ export class TutorService {
             yield event;
           }
         }
-        if (outcome === 'ok' && blocks.length === 0) outcome = 'empty';
+        // A model that stops because the student left has not failed.
+        if (outcome === 'ok' && blocks.length === 0) outcome = ctl.signal.reason === 'client' ? 'client' : 'empty';
       } catch (error) {
         if (ctl.signal.aborted && ctl.signal.reason === 'client') outcome = 'client';
         else {
