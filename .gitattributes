@@ -1,3 +1,5 @@
 * text=auto
+# A migration is recorded with a checksum of its bytes, so they must be the same on every computer.
+*.sql text eol=lf
 *.png binary
 *.woff2 binary
