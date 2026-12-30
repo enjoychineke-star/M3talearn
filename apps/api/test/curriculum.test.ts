@@ -4,8 +4,9 @@ import { LEVELS, SUBJECTS, TOPIC_NOTES, slugify, topicSeeds } from '../src/modul
 import { CurriculumService } from '../src/modules/curriculum/service.js';
 import { Client, signedIn, startWorld, type TestWorld } from './helpers.js';
 
-const ALL_CLASSES = ['mathematics', 'english', 'physics', 'chemistry', 'biology', 'crs', 'literature', 'government'];
-const EXPECTED = [...ALL_CLASSES, 'irs', 'civic', 'economics', 'commerce', 'accounting', 'geography', 'history', 'agriculture', 'computer', 'furthermaths', 'socialstudies', 'businessstudies', 'basictechnology', 'homeeconomics', 'phe'];
+const ALL_CLASSES = ['mathematics', 'english', 'crs'];
+const SENIOR_ONLY = ['physics', 'chemistry', 'biology', 'literature', 'government'];
+const EXPECTED = ['mathematics', 'english', 'basicscience', 'physics', 'chemistry', 'biology', 'crs', 'literature', 'government', 'irs', 'civic', 'economics', 'commerce', 'accounting', 'geography', 'history', 'agriculture', 'computer', 'furthermaths', 'socialstudies', 'businessstudies', 'basictechnology', 'homeeconomics', 'phe'];
 
 describe('curriculum: the catalogue', () => {
   const seeds = topicSeeds();
@@ -57,11 +58,19 @@ describe('curriculum: the catalogue', () => {
     }
   });
 
-  it('explains where junior-secondary content is a foundation taken from another school subject', () => {
-    for (const id of ['physics', 'chemistry', 'biology', 'literature', 'government']) {
-      assert.ok(SUBJECTS.find((s) => s.id === id)?.note, id);
+  it('gives junior classes the subjects their schools teach, and keeps the ids of the topics', () => {
+    const subjectsOf = (stage: string) => new Set(seeds.filter((t) => t.level.startsWith(stage)).map((t) => t.subject));
+    for (const id of SENIOR_ONLY) {
+      assert.ok(!subjectsOf('jss').has(id), `${id} is not a junior subject`);
+      for (const level of ['ss1', 'ss2', 'ss3']) assert.ok(seeds.filter((t) => t.subject === id && t.level === level).length >= 5, `${id} ${level}`);
     }
-    assert.equal(SUBJECTS.find((s) => s.id === 'mathematics')?.note, null);
+    assert.ok(subjectsOf('jss').has('basicscience') && !subjectsOf('ss').has('basicscience'));
+    const name = (id: string) => TOPIC_NOTES.get(id)?.subjectName;
+    assert.equal(name('biology.jss1.cells-the-basic-unit-of-life'), 'Basic Science');
+    assert.equal(name('literature.jss1.what-is-literature'), 'English Language');
+    assert.equal(name('government.jss1.rule-of-law'), 'Civic Education');
+    assert.equal([...TOPIC_NOTES.values()].find((t) => t.id.startsWith('biology.ss1.'))?.subjectName, 'Biology');
+    assert.ok(SUBJECTS.find((s) => s.id === 'basicscience')?.note, 'says what other schools call it');
   });
 
   it('makes slugs from names', () => {

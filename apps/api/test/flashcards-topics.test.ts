@@ -103,6 +103,8 @@ describe('flashcards from the syllabus', () => {
     assert.equal(mistakeCard({ ...m, prompt: 'Cells: which of these pairs is NOT correct?' }), null);
     assert.equal(mistakeCard({ ...m, prompt: 'Which of the following is a cell part?' }), null);
     assert.deepEqual(mistakeCard({ ...m, prompt: 'Which of these matches the description: "The control centre"?' }), { front: 'Cells: what is this called? “The control centre”', back: 'Nucleus' });
+    assert.deepEqual(mistakeCard({ ...m, prompt: 'Cells: what is being described? "The control centre"' }), { front: 'Cells: what is this called? “The control centre”', back: 'Nucleus' });
+    assert.deepEqual(mistakeCard({ ...m, prompt: 'Cells: what is true of "Nucleus"?', correctAnswer: 'The control centre' }), { front: 'Cells: what does “Nucleus” mean?', back: 'The control centre.' });
     assert.deepEqual(mistakeCard({ ...m, prompt: 'What part controls the cell?' }), { front: 'What part controls the cell?', back: 'Nucleus. Why: It holds the DNA.' });
   });
 });

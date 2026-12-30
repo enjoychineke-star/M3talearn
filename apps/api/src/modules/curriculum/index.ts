@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db } from '../../platform/db.js';
 import { parse, type Guard } from '../../platform/http.js';
 import { notFound } from '../../platform/errors.js';
-import { SUBJECTS, TOPIC_NOTES, type Level, type TopicNotes, type Track } from './data.js';
+import { SUBJECTS, TOPIC_NOTES, topicSeeds, type Level, type TopicNotes, type Track } from './data.js';
 import type { Match } from './search.js';
 import { CurriculumService, listQuery, type CurriculumView, type TopicInfo } from './service.js';
 
@@ -17,6 +17,8 @@ export interface SubjectInfo {
   readonly name: string;
   readonly tracks: readonly Track[];
   readonly jamb: boolean;
+  /** The classes that have it. */
+  readonly levels: readonly Level[];
 }
 
 /**
@@ -48,11 +50,13 @@ export interface CurriculumModule {
 
 export function createCurriculum(deps: { db: Db; guard: Guard }): CurriculumModule {
   const service = new CurriculumService(deps.db);
+  const seeds = topicSeeds();
+  const subjects: readonly SubjectInfo[] = SUBJECTS.map(({ id, name, tracks, jamb }) => ({ id, name, tracks, jamb, levels: [...new Set(seeds.filter((t) => t.subject === id).map((t) => t.level))] }));
   return {
     api: {
       list: (query = {}) => service.list(query),
       find: (topicId) => service.find(topicId),
-      subjects: () => SUBJECTS.map(({ id, name, tracks, jamb }) => ({ id, name, tracks, jamb })),
+      subjects: () => subjects,
       notes: (topicId) => service.notes(topicId),
       allNotes: () => [...TOPIC_NOTES.values()],
       search: (text, level = null, limit) => service.search(text, level, limit),

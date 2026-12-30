@@ -36,8 +36,9 @@ const standsAlone = (prompt: string): boolean => !/\b(which|what|one) of (these|
 
 /** A card from a question the student got wrong, or null when the question cannot be asked without its answers. */
 export function mistakeCard(m: Mistake): PlainCard | null {
-  const name = /^(?:(.+): which of these matches|Which of these matches the description:) "(.+)"\?$/s.exec(m.prompt);
-  const meaning = /^(.+): which option goes with "(.+)"\?$/s.exec(m.prompt);
+  // Both wordings: the ones the question bank uses now, and those it used when the student may have answered.
+  const name = /^(?:(.+): (?:which of these matches|what is being described\?)|Which of these matches the description:) "(.+)"\??$/s.exec(m.prompt);
+  const meaning = /^(.+): (?:which option goes with|what goes with|what is true of) "(.+)"\?$/s.exec(m.prompt);
   const card = name
     ? { front: `${m.topic}: what is this called? “${name[2] ?? ''}”`, back: m.correctAnswer }
     : meaning

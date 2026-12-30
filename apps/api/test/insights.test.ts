@@ -285,7 +285,7 @@ describe('insights: endpoints', () => {
     assert.equal((res.body['confidence'] as Json)['percent'], 60);
     assert.equal((res.body['weekly'] as unknown[]).length, 7);
     assert.equal((res.body['focus'] as unknown[]).length, 3);
-    assert.deepEqual((res.body['subjects'] as Json[]).map((x) => [x['name'], x['score']]), [['Biology', 70], ['Chemistry', 70], ['English Language', 70], ['Mathematics', 70], ['Physics', 70]]);
+    assert.deepEqual((res.body['subjects'] as Json[]).map((x) => [x['name'], x['score']]), [['Basic Science', 70], ['Chemistry', 70], ['English Language', 70], ['Mathematics', 70], ['Physics', 70]]);
     assert.equal((await s.client.get('/api/analytics')).status, 200);
   });
 

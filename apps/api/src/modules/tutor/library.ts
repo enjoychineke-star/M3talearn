@@ -43,7 +43,7 @@ export const topicChip = (t: TopicNotes): FollowUp => chip(`${t.name} · ${t.sub
 
 /** One topic from each of a few subjects at the student's class: somewhere to start. */
 export function samples(library: TopicLibrary, level: Level | null): FollowUp[] {
-  const wanted = ['Mathematics', 'English Language', 'Biology', 'Physics', 'Government', 'Economics', 'Chemistry', 'Literature in English'];
+  const wanted = ['Mathematics', 'English Language', 'Basic Science', 'Social Studies', 'Business Studies', 'Biology', 'Physics', 'Government', 'Economics', 'Chemistry', 'Literature in English'];
   const at = library.all().filter((t) => t.level === (level ?? 'ss1'));
   return wanted.flatMap((s) => at.find((t) => t.subjectName === s) ?? []).slice(0, LIMITS.followUps).map(topicChip);
 }

@@ -221,28 +221,37 @@ interface Candidate {
   topic_id: string;
   difficulty: Difficulty;
   concept: string | null;
+  /** Asks what a word means, rather than setting something to work out. */
+  recall: boolean;
   /** Two questions with the same wording count as one. */
   same: string;
   times: number;
 }
 
+/** Made straight from the notes, as "which one fits this description". */
+const RECALL = `(coalesce(q.source, '') = 'built-in' AND q.id LIKE 'n%') AS recall`;
+
 /** What a quiz or exam has asked so far. */
 class Asked {
-  private readonly concepts = new Set<string>();
+  private readonly concepts = new Map<string, number>();
   private readonly wordings = new Set<string>();
   private readonly topics = new Map<string, number>();
   add(q: { topic_id: string; concept: string | null; same: string }): void {
     this.wordings.add(q.same);
-    if (q.concept) this.concepts.add(q.concept);
+    if (q.concept) this.concepts.set(q.concept, (this.concepts.get(q.concept) ?? 0) + 1);
     this.topics.set(q.topic_id, (this.topics.get(q.topic_id) ?? 0) + 1);
   }
 
   /**
-   * The best next question. In order: a wording not used yet, an idea not asked about yet, a question this student has seen least, the topic
-   * asked about least, and the difficulty nearest to the wanted one. Chance decides between equals.
+   * The best next question. In order: a wording not used yet, a definition not asked about yet, a question this student has seen least, a
+   * kind of problem not already set three times, the topic asked about least, and then the difficulty nearest to the wanted one, where a
+   * problem to work out beats a definition that is no more than one step nearer. Chance decides between equals.
    */
   next(pool: readonly Candidate[], wanted: Difficulty): Candidate | undefined {
-    const rank = (q: Candidate): number[] => [this.wordings.has(q.same) ? 1 : 0, q.concept && this.concepts.has(q.concept) ? 1 : 0, q.times, this.topics.get(q.topic_id) ?? 0, Math.abs(q.difficulty - wanted)];
+    const rank = (q: Candidate): number[] => {
+      const before = q.concept ? (this.concepts.get(q.concept) ?? 0) : 0;
+      return [this.wordings.has(q.same) ? 1 : 0, q.recall && before > 0 ? 1 : 0, q.times, q.recall ? 0 : Math.floor(before / 3), this.topics.get(q.topic_id) ?? 0, Math.abs(q.difficulty - wanted) + (q.recall ? 1.5 : 0)];
+    };
     let best: Candidate[] = [];
     let bestRank: number[] = [];
     for (const q of pool) {
@@ -565,7 +574,7 @@ export class QuizService {
   /** Picks the next question, shuffles its answers, and records what is on screen. Null when none is left. */
   private async present(db: Db, attempt: AttemptRow, wanted: Difficulty, number: number): Promise<QuestionOut | null> {
     const pool = await db.query<Candidate>(
-      `SELECT q.id, q.topic_id, q.difficulty, q.concept, md5(q.prompt) AS same, max(coalesce(s.times, 0)) OVER (PARTITION BY q.prompt) AS times
+      `SELECT q.id, q.topic_id, q.difficulty, q.concept, ${RECALL}, md5(q.prompt) AS same, max(coalesce(s.times, 0)) OVER (PARTITION BY q.prompt) AS times
          FROM questions q JOIN topics t ON t.id = q.topic_id LEFT JOIN question_seen s ON s.question_id = q.id AND s.user_id = $3
         WHERE ${FROM_ATTEMPT} AND NOT EXISTS (SELECT 1 FROM quiz_answers qa WHERE qa.attempt_id = $4 AND qa.question_id = q.id)`,
       [attempt.topic_id, attempt.levels, attempt.user_id, attempt.id],
@@ -592,7 +601,7 @@ export class QuizService {
   /** For exams: a paper in one subject, spread over its topics, starting with questions this student has not seen. */
   async examQuestions(userId: string, subject: string, levels: readonly Level[], count: number): Promise<ExamQuestion[]> {
     const pool = await this.db.query<Candidate>(
-      `SELECT q.id, q.topic_id, q.difficulty, q.concept, md5(q.prompt) AS same, max(coalesce(s.times, 0)) OVER (PARTITION BY q.prompt) AS times
+      `SELECT q.id, q.topic_id, q.difficulty, q.concept, ${RECALL}, md5(q.prompt) AS same, max(coalesce(s.times, 0)) OVER (PARTITION BY q.prompt) AS times
          FROM questions q JOIN topics t ON t.id = q.topic_id LEFT JOIN question_seen s ON s.question_id = q.id AND s.user_id = $3
         WHERE q.active AND t.subject = $1 AND t.level = ANY($2::text[])`,
       [subject, levels, userId],

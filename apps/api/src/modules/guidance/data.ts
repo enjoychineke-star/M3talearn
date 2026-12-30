@@ -19,8 +19,8 @@ export const INTERESTS = [
 export type InterestId = (typeof INTERESTS)[number]['id'];
 
 export const STREAMS: ReadonlyArray<{ id: Track; name: string; about: string; signs: readonly string[]; careers: readonly string[] }> = [
-  { id: 'science', name: 'Science', about: 'Physics, Chemistry, Biology and more Mathematics. It leads to medicine, engineering, computing and the sciences.', signs: ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'Basic Technology', 'Computer Studies'], careers: ['Doctor', 'Engineer', 'Software developer', 'Pharmacist'] },
-  { id: 'arts', name: 'Arts', about: 'Literature, Government, History and Religious Studies. It leads to law, media, languages and public service.', signs: ['English Language', 'Literature in English', 'Government', 'History', 'Social Studies', 'Christian Religious Studies', 'Islamic Religious Studies'], careers: ['Lawyer', 'Journalist', 'Diplomat', 'Teacher'] },
+  { id: 'science', name: 'Science', about: 'Physics, Chemistry, Biology and more Mathematics. It leads to medicine, engineering, computing and the sciences.', signs: ['Mathematics', 'Basic Science', 'Physics', 'Chemistry', 'Biology', 'Basic Technology', 'Computer Studies'], careers: ['Doctor', 'Engineer', 'Software developer', 'Pharmacist'] },
+  { id: 'arts', name: 'Arts', about: 'Literature, Government, History and Religious Studies. It leads to law, media, languages and public service.', signs: ['English Language', 'Literature in English', 'Government', 'History', 'Social Studies', 'Civic Education', 'Christian Religious Studies', 'Islamic Religious Studies'], careers: ['Lawyer', 'Journalist', 'Diplomat', 'Teacher'] },
   { id: 'commercial', name: 'Commercial', about: 'Accounting, Commerce and Economics. It leads to business, banking, finance and management.', signs: ['Mathematics', 'Business Studies', 'Economics', 'Commerce', 'Financial Accounting'], careers: ['Accountant', 'Banker', 'Entrepreneur', 'Economist'] },
 ];
 

@@ -35,7 +35,7 @@ describe('the study plan', () => {
     await screen.findByRole('heading', { name: 'Chain Rule' });
     expect(sent.find((s) => s.key.endsWith('/generate'))?.body).toEqual({ constraints: { days: [2], startTime: '08:00', sessionMinutes: 60 }, variation: 0 });
     expect(screen.getByRole('link', { name: 'Practise Chain Rule with a quiz' }).getAttribute('href')).toBe('/quiz?topic=chain-rule');
-    expect(document.activeElement?.id).toBe('week-title');
+    await waitFor(() => expect(document.activeElement?.id).toBe('week-title'));
   });
   it('ticks a session, and puts it back when that could not be saved', async () => {
     open('/plan', { ...ME, 'GET /api/planner/current': [200, PLAN], 'POST /api/planner/sessions/s1': [500, {}] });

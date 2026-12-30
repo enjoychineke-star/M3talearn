@@ -51,6 +51,8 @@ describe('what to study next', () => {
     assert.equal(studyTopics({ topics: few, answers: {} }, 'ss2'), few);
     const topics = ['a', 'b', 'c'].flatMap((s) => ['ss1', 'ss2'].flatMap((l) => Array.from({ length: 15 }, (_, i) => topic(s, l, i))));
     assert.ok(topics.length > SHORT_LIST);
+    const many = ['Agricultural Science', 'Basic Science', 'English Language', 'History', 'Mathematics', 'Social Studies'].flatMap((subject) => Array.from({ length: 12 }, (_, i) => ({ id: `${subject}.jss1.t${i}`, name: `t${i}`, subject })));
+    assert.deepEqual(studyTopics({ topics: many, answers: {} }, 'jss1').slice(0, 6).map((t) => t.subject), ['Mathematics', 'English Language', 'Basic Science', 'Social Studies', 'Agricultural Science', 'History'], 'a new student begins with the main subjects');
     const picked = studyTopics({ topics, answers: { 'b.ss1.t9': { correct: 1, total: 5 }, 'b.ss1.t8': { correct: 5, total: 5 } } }, 'ss2');
     assert.deepEqual(picked.slice(0, 3).map((t) => t.id), ['a.ss2.t0', 'b.ss1.t9', 'c.ss2.t0']);
     assert.equal(picked.length, 12);

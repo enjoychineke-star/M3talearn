@@ -80,7 +80,7 @@ add('mathematics.jss1.whole-numbers-and-place-value', 1, (r) => {
   const d = r.int(2, 9), p = r.int(1, 4), rest = [r.int(1, 9), r.int(1, 9), r.int(1, 9), r.int(1, 9)].map((x) => (x === d ? (x % 9) + 1 : x));
   const digits = [...rest];
   digits.splice(4 - p, 0, d);
-  return { q: `What is the value of the digit ${d} in ${n(Number(digits.join('')))}?`.replace(/,/g, ' '), a: d * 10 ** p, w: [d * 10 ** (p - 1), d * 10 ** (p + 1), d], e: `Count places from the right: units, tens, hundreds, thousands, ten thousands. The ${d} stands for ${d} × ${n(10 ** p)} = ${n(d * 10 ** p)}.` };
+  return { q: `What is the value of the digit ${d} in ${n(Number(digits.join('')))}?`, a: d * 10 ** p, w: [d * 10 ** (p - 1), d * 10 ** (p + 1), d], e: `Count places from the right: units, tens, hundreds, thousands, ten thousands. The ${d} stands for ${d} × ${n(10 ** p)} = ${n(d * 10 ** p)}.` };
 });
 add('mathematics.jss1.factors-multiples-hcf-and-lcm', 2, (r) => {
   const g = r.int(2, 9), [a, b] = r.pick([[2, 3], [3, 4], [2, 5], [3, 5], [4, 5], [5, 6], [3, 7]] as const);
@@ -694,6 +694,8 @@ function optionsOf(p: Problem): readonly [string, string, string, string] | null
   const plain = (s: string): string => s.replaceAll('$', '');
   const offer = (value: number | string): void => {
     if (typeof value === 'number' && !Number.isFinite(value)) return;
+    // 33.3333 beside 24, 120 and 240 is plainly not the answer.
+    if (typeof value === 'number' && typeof p.a === 'number' && round(p.a) === round(p.a, 6) && round(value) !== round(value, 6)) return;
     const s = written(value, p.u);
     if (wrong.length < 3 && ![right, ...wrong].some((o) => plain(o) === plain(s))) wrong.push(s);
   };

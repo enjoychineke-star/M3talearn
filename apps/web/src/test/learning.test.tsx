@@ -148,7 +148,7 @@ describe('look and feel', () => {
     fireEvent.click(screen.getByLabelText('Pink'));
     expect(document.documentElement.dataset).toMatchObject({ mode: 'light', accent: 'pink' });
     expect(parseLook(localStorage.getItem('m3ta.look'))).toMatchObject({ mode: 'light', accent: 'pink', scene: 'stars' });
-    fireEvent.click(screen.getByRole('button', { name: 'Go back to the original look' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Go back to the original look' }));
     expect(document.documentElement.dataset).toMatchObject({ mode: 'dark', accent: 'blue' });
   });
   it('falls back to the original for anything it does not know', () => {

@@ -199,7 +199,7 @@ export function Community() {
             {writing && h && <Compose subjects={h.subjects} onClose={() => { setWriting(false); void feed.reload(); }} />}
             <section aria-label="Posts">
               <div className="filters">
-                <div className="field"><label htmlFor="f-kind">Show</label><select id="f-kind" value={filter.kind} onChange={set('kind')}><option value="">Everything</option>{KINDS.map((k) => <option key={k} value={k}>{KIND[k][0]}s</option>)}</select></div>
+                <div className="field"><label htmlFor="f-kind">Show</label><select id="f-kind" value={filter.kind} onChange={set('kind')}><option value="">Everything</option>{KINDS.map((k) => <option key={k} value={k}>{KIND[k][0].replace(/s?$/, "s")}</option>)}</select></div>
                 <div className="field"><label htmlFor="f-subject">Subject</label><select id="f-subject" value={filter.subject} onChange={set('subject')}><option value="">All subjects</option>{h?.subjects.map((s) => <option key={s}>{s}</option>)}</select></div>
                 <div className="field"><label htmlFor="f-level">Class</label><select id="f-level" value={filter.level} onChange={set('level')}><option value="">All classes</option>{LEVELS.map((l) => <option key={l} value={l}>{LEVEL_NAMES[l]}</option>)}</select></div>
                 {student && <label className="pick"><input type="checkbox" checked={filter.mine === '1'} onChange={(e) => setFilter({ ...filter, mine: e.target.checked ? '1' : '' })} /><span>Only mine</span></label>}

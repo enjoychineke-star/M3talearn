@@ -1,4 +1,4 @@
-import { SHORT_LIST, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE, studyTopics, type HistoryAttempt, type QuizHistory } from '../quizzes/index.js';
+import { byImportance, SHORT_LIST, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE, studyTopics, type HistoryAttempt, type QuizHistory } from '../quizzes/index.js';
 import { addDays, endOfMonth, localDay, monthBack, mondayOf } from '../../platform/calendar.js';
 import { examFor, type Level } from '../../platform/levels.js';
 import type { PlannedSession } from '../planner/index.js';
@@ -160,13 +160,12 @@ export interface FocusItem {
 /** How many subjects a page has room for. */
 const SUBJECTS_SHOWN = 8;
 
-/** The subjects to show, A to Z. With more than fit: every one the student has tried, then the core ones, then the rest. */
+/** The subjects to show, A to Z. With more than fit: every one the student has tried, then the main ones. */
 function shownSubjects(h: QuizHistory): string[] {
   const all = [...new Set(h.topics.map((t) => t.subject))].sort();
   if (all.length <= SUBJECTS_SHOWN) return all;
   const tried = all.filter((s) => h.subjectScores[s] !== undefined);
-  const core = ['English Language', 'Mathematics'].filter((s) => all.includes(s));
-  const order = [...new Set([...tried, ...core, ...all])];
+  const order = [...new Set([...tried, ...[...all].sort(byImportance)])];
   return order.slice(0, Math.max(SUBJECTS_SHOWN, tried.length)).sort();
 }
 

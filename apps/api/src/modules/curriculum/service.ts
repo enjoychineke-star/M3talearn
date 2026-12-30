@@ -61,7 +61,7 @@ export class CurriculumService {
         `INSERT INTO curriculum_topics (id, subject_id, level, slug, name, position, active)
          SELECT id, subject_id, level, slug, name, position, true
            FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::int[]) AS t(id, subject_id, level, slug, name, position)
-         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, position = EXCLUDED.position, active = true`,
+         ON CONFLICT (id) DO UPDATE SET subject_id = EXCLUDED.subject_id, name = EXCLUDED.name, position = EXCLUDED.position, active = true`,
         [seeds.map((t) => t.id), seeds.map((t) => t.subject), seeds.map((t) => t.level), seeds.map((t) => t.slug), seeds.map((t) => t.name), seeds.map((t) => t.position)],
       );
       await tx.query(`UPDATE curriculum_topics SET active = false WHERE active AND NOT (id = ANY($1::text[]))`, [seeds.map((t) => t.id)]);

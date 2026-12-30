@@ -101,7 +101,13 @@ export class CommunityService {
   async home(who: Principal) {
     const member = await this.d.db.first<{ agreed_at: Date | null; muted_until: Date | null }>('SELECT agreed_at, muted_until FROM community_members WHERE user_id = $1', [who.userId]);
     const muted = member?.muted_until && member.muted_until > this.d.now() ? member.muted_until.toISOString() : null;
-    return { agreed: Boolean(member?.agreed_at), mutedUntil: muted, subjects: this.d.curriculum.subjects().map((s) => s.name), helpers: await this.helpers(who) };
+    return { agreed: Boolean(member?.agreed_at), mutedUntil: muted, subjects: this.subjectsFor(who.level), helpers: await this.helpers(who) };
+  }
+
+  /** What a student's stage studies: Physics is no choice for JSS 1, nor Basic Science for SS 1. Everything for anyone else. */
+  private subjectsFor(level: Level | null): string[] {
+    const stage = level?.replace(/\d/, '');
+    return this.d.curriculum.subjects().filter((s) => !stage || s.levels.some((l) => l.replace(/\d/, '') === stage)).map((s) => s.name);
   }
 
   /** This week's most helpful students: one point for each "this helped", three for an answer the asker chose. */

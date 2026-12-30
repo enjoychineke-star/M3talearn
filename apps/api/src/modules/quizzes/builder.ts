@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Difficulty } from './evaluator.js';
 import { generated } from './generators.js';
+import { written } from './written/index.js';
 
 /** What a topic's questions are made from. The curriculum's study notes fit this. */
 export interface BankTopic {
@@ -49,8 +50,8 @@ export function questionsFromNotes(topic: BankTopic): BuiltQuestion[] {
   facts.forEach((fact, i) => {
     const others = facts.filter((f) => f !== fact && !same(f.term, fact.term) && !same(f.meaning, fact.meaning));
     const answer = `${bold(fact.term)}: ${fact.meaning}.`;
-    make('term', `f${i}`, 1, fact.meaning.length < 25 ? `${topic.name}: which of these matches "${sentence(fact.meaning)}"?` : `Which of these matches the description: "${sentence(fact.meaning)}"?`, [fact.term, ...pickThree(others, `t${i}${topic.id}`, (f) => f.term).map((f) => f.term)], answer);
-    make('meaning', `f${i}`, 2, `${topic.name}: which option goes with "${fact.term}"?`, [sentence(fact.meaning), ...pickThree(others, `m${i}${topic.id}`, (f) => f.term).map((f) => sentence(f.meaning))], answer);
+    make('term', `f${i}`, 1, `${topic.name}: what is being described? "${sentence(fact.meaning)}"`, [fact.term, ...pickThree(others, `t${i}${topic.id}`, (f) => f.term).map((f) => f.term)], answer);
+    make('meaning', `f${i}`, 2, `${topic.name}: ${fact.meaning.length < 25 ? 'what goes with' : 'what is true of'} "${fact.term}"?`, [sentence(fact.meaning), ...pickThree(others, `m${i}${topic.id}`, (f) => f.term).map((f) => sentence(f.meaning))], answer);
   });
   // The odd one out: three true pairs and one with the wrong meaning.
   for (let i = 0; i + 1 < facts.length && i < 4; i += 2) {
@@ -63,12 +64,17 @@ export function questionsFromNotes(topic: BankTopic): BuiltQuestion[] {
   return out;
 }
 
-/** The whole built-in bank: questions from the notes, plus the number problems. */
+/** The whole built-in bank: questions from the notes, number problems, and questions written by hand. */
 export function buildBank(topics: readonly BankTopic[]): BuiltQuestion[] {
   const known = new Set(topics.map((t) => t.id));
-  const numbers = generated().map((g, i): BuiltQuestion => {
+  const numbers = generated().map((g): BuiltQuestion => {
     if (!known.has(g.topicId)) throw new Error(`Number problems for a topic that does not exist: ${g.topicId}`);
-    return { id: `g${hash([g.topicId, g.kind, g.prompt, ...g.options].join('\n'))}`, topicId: g.topicId, difficulty: g.difficulty, prompt: g.prompt, options: g.options, explanation: g.explanation, concept: `${g.topicId}#${g.kind}-${i}` };
+    return { id: `g${hash([g.topicId, g.kind, g.prompt, ...g.options].join('\n'))}`, topicId: g.topicId, difficulty: g.difficulty, prompt: g.prompt, options: g.options, explanation: g.explanation, concept: `${g.topicId}#${g.kind}` };
   });
-  return [...topics.flatMap(questionsFromNotes), ...numbers];
+  const byHand = written().map((q): BuiltQuestion => {
+    if (!known.has(q.topicId)) throw new Error(`A question for a topic that does not exist: ${q.topicId}`);
+    const id = hash([q.topicId, q.prompt, ...q.options].join('\n'));
+    return { id: `w${id}`, topicId: q.topicId, difficulty: q.difficulty, prompt: q.prompt, options: q.options, explanation: q.explanation, concept: `${q.topicId}#w${id}` };
+  });
+  return [...topics.flatMap(questionsFromNotes), ...numbers, ...byHand];
 }

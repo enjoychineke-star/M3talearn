@@ -9,7 +9,7 @@ import { QUIZ_LENGTH } from './evaluator.js';
 import { answerBody, MAX_QUIZ_LENGTH, QuizService, type BankQuestion, type ExamQuestion, type WorkedExample, type FinishedQuiz, type QuizStart, type QuizTopic, type TopicMarks, type Mistake, type NewQuestion, type QuizHistory, type StudentPerformance } from './service.js';
 
 export { curriculumTopicId, HISTORY_DAYS } from './service.js';
-export { SHORT_LIST, studyTopics } from './study.js';
+export { byImportance, SHORT_LIST, studyTopics } from './study.js';
 export type { BankTopic } from './builder.js';
 export type { ExamQuestion, WorkedExample, BankQuestion, FinishedQuiz, QuizStart, QuizTopic, TopicMarks, HistoryAttempt, Mistake, NewQuestion, QuizHistory, StudentPerformance } from './service.js';
 export { QUIZ_LENGTH, STARTING_CONFIDENCE, STARTING_SUBJECT_SCORE } from './evaluator.js';

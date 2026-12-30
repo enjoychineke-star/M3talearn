@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { after, before, describe, it } from 'node:test';
 import { TOPIC_NOTES } from '../src/modules/curriculum/data.js';
 import { buildBank } from '../src/modules/quizzes/builder.js';
@@ -124,14 +125,66 @@ describe('long quizzes', () => {
 
   it('marks each question under its own topic', async () => {
     const { client, id } = await student('jss1');
-    await run(client, { subject: 'Biology', scope: 'class', length: 20 });
-    const history = await w.db.query<{ n: number }>("SELECT 1 AS n FROM quiz_attempts WHERE user_id = $1 AND topic_id = 'mix.biology'", [id]);
+    await run(client, { subject: 'Basic Science', scope: 'class', length: 20 });
+    const history = await w.db.query<{ n: number }>("SELECT 1 AS n FROM quiz_attempts WHERE user_id = $1 AND topic_id = 'mix.basic-science'", [id]);
     assert.equal(history.length, 1);
     const analytics = await client.get('/api/analytics');
     const weak = analytics.body['weakConcepts'] as { concept: string }[];
     assert.ok(weak.length > 0 && weak.every((c) => !c.concept.includes('mixed topics')));
     const list = await client.get('/api/quizzes/topics');
     assert.ok((list.body['topics'] as { id: string }[]).every((t) => !t.id.startsWith('mix.')));
+  });
+
+  it('sets problems to work out before asking what words mean', async () => {
+    // In percentages the sums are easy or hard, so after three easy ones a struggling student gets definitions before the hard ones.
+    // Answers are shuffled, so each run goes differently: try each a few times.
+    for (const [topicId, least] of [['physics.jss1.force-and-its-effects', 4], ['english.jss1.tenses', 4], ['mathematics.jss1.percentages', 3]] as const) {
+      for (let i = 0; i < 4; i++) {
+        const { client } = await student('jss1');
+        const { ids } = await run(client, { topicId, length: 5 });
+        const worked = ids.filter((id) => !id.startsWith('n')).length;
+        assert.ok(worked >= least, `${topicId}: ${worked} of 5`);
+      }
+    }
+  });
+
+  it('does not set the same kind of sum over and over', async () => {
+    const { client } = await student('jss1');
+    const { ids } = await run(client, { subject: 'Mathematics', scope: 'class', length: 20 });
+    const kinds = new Map<string, number>();
+    for (const q of bank.filter((b) => ids.includes(b.id))) kinds.set(q.concept, (kinds.get(q.concept) ?? 0) + 1);
+    assert.ok(Math.max(...kinds.values()) <= 3, JSON.stringify([...kinds]));
+  });
+
+  it('gives JSS 1 something to work out in every topic', () => {
+    for (const t of topics.filter((x) => x.level === 'jss1')) {
+      const own = bank.filter((q) => q.topicId === t.id && !q.id.startsWith('n')).length;
+      assert.ok(own >= 4 || t.subject === 'Mathematics', `${t.id}: ${own}`);
+    }
+  });
+
+  it('moves what junior students did under the old subjects to the new ones', async () => {
+    const jss = await student('jss1');
+    const ss = await student('ss1');
+    await w.db.query("UPDATE topics SET subject = 'Biology' WHERE id LIKE 'biology.jss%'");
+    await w.db.query("UPDATE topics SET subject = 'Physics' WHERE id LIKE 'physics.jss%'");
+    await w.db.query("INSERT INTO topics (id, name, subject) VALUES ('mix.biology', 'Biology: mixed topics', 'Biology') ON CONFLICT DO NOTHING");
+    const senior = (await w.db.first<{ id: string }>("SELECT id FROM topics WHERE id LIKE 'biology.ss1%' LIMIT 1"))?.id ?? '';
+    const did = (user: string, topic: string, percent: number, day: number, levels: string[] | null = null) =>
+      w.db.query("INSERT INTO quiz_attempts (user_id, topic_id, status, percent, finished_at, levels) VALUES ($1, $2, 'done', $3, $4, $5)", [user, topic, percent, `2026-12-0${day}T10:00:00Z`, levels]);
+    await did(jss.id, 'biology.jss1.cells-the-basic-unit-of-life', 80, 1);
+    await did(jss.id, 'physics.jss1.force-and-its-effects', 40, 2);
+    await did(jss.id, 'mix.biology', 60, 3, ['jss1']);
+    await did(ss.id, senior, 90, 1);
+    await did(ss.id, 'mix.biology', 70, 2, ['ss1']);
+    for (const [user, subject, score] of [[jss.id, 'Biology', 70], [jss.id, 'Physics', 40], [ss.id, 'Biology', 80]] as const) await w.db.query('INSERT INTO student_subjects (user_id, subject, score) VALUES ($1, $2, $3)', [user, subject, score]);
+    const sql = await readFile(new URL('../src/modules/quizzes/migrations/007_junior_subjects.sql', import.meta.url), 'utf8');
+    await w.db.tx(async (tx) => void (await tx.query(sql)));
+    const scores = (user: string) => w.db.query<{ subject: string; score: number }>('SELECT subject, score FROM student_subjects WHERE user_id = $1', [user]);
+    assert.deepEqual(await scores(jss.id), [{ subject: 'Basic Science', score: 60 }], 'the average of 80, 40 and 60');
+    assert.deepEqual(await scores(ss.id), [{ subject: 'Biology', score: 80 }], 'a senior student keeps Biology');
+    const mixed = await w.db.query<{ topic_id: string }>("SELECT topic_id FROM quiz_attempts WHERE user_id = ANY($1::uuid[]) AND topic_id LIKE 'mix.%' ORDER BY topic_id", [[jss.id, ss.id]]);
+    assert.deepEqual(mixed.map((m) => m.topic_id), ['mix.basic-science', 'mix.biology']);
   });
 
   it('gives as many questions as there are when a topic has fewer than asked for', async () => {
