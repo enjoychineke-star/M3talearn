@@ -1,6 +1,7 @@
 # M3taLearn
 
-Learning app for Nigerian secondary school, JSS1 to SS3, with WAEC practice for SS1 to SS3 and timed JAMB practice for SS3.
+Learning app for Nigerian secondary school, JSS1 to SS3, with a Path Finder that helps JSS3
+choose between Science, Arts and Commercial, and timed WAEC and JAMB papers for SS3.
 
 | Folder | What it is |
 |---|---|
@@ -23,8 +24,16 @@ To send them for real, run `npm run email`. It asks for a mail account (for Gmai
 `SMTP_URL` and `MAIL_FROM` in `apps/api/.env`. Restart `npm run dev` afterwards. From then on a new account has to enter its code
 before it can use anything. Without `SMTP_URL`, that step can be skipped.
 
-The tutor answers from the built-in syllabus notes until it has a key. To let it answer anything, put `TUTOR_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` in
-`apps/api/.env`. That file is never committed. Sending the tutor a photo of a question also needs the key: without one, the
+The tutor answers from the built-in syllabus notes until it has a key. To let it answer anything, run `npm run tutor` and paste an
+API key from [platform.claude.com](https://platform.claude.com) (nothing shows while you paste). It tries the key first, then saves it in
+`apps/api/.env`, which is never committed, and offers to give it to the live site too. The same key also switches on AI flashcards and AI
+question writing. Daily limits in `apps/api/.env.example` cap what each student, and everyone together, can use.
+
+A message that sounds like a child in danger never goes to the AI. The student gets a fixed answer with people who can help
+(`apps/api/src/modules/tutor/care.ts`), even after their free days. Check its phone numbers now and then. Students can report any
+answer; admins see reports on the Community tab.
+
+Sending the tutor a photo of a question also needs the key: without one, the
 photo buttons stay hidden. Photos are shrunk in the browser, shown to the AI once and never stored.
 
 Asking by voice and reading answers aloud use the browser's own speech features and need no key. Voice questions work in
@@ -36,6 +45,14 @@ The notes for every topic are in `apps/api/src/modules/curriculum/notes`. Quiz a
 loaded when the server starts. Course and stream rules are in `apps/api/src/modules/guidance/data.ts`. All of it was written
 for this project, not copied from past papers, and needs a check by teachers and against the current JAMB brochure before launch.
 Teachers can confirm or withdraw questions on the Question bank page.
+
+Questions written by hand, by class, are in `apps/api/src/modules/quizzes/written`. In each line the right answer comes first; the
+app shuffles them. Keep the wrong answers about as long as the right one, or its length gives it away.
+
+- **JSS 3, My path:** `guidance/advice.ts` puts the student's marks (quizzes and the Path Finder) next to their dream and says whether
+  they point the same way, what to raise and by how much. It never chooses for them.
+- **SS 3, My exam year:** `guidance/exam-year.ts` shows days left, practice grades and whether they are enough for the chosen courses.
+  The grade marks in `exams/grades.ts` are the ones usually quoted. WAEC sets its own each year.
 
 ## Selling plans
 

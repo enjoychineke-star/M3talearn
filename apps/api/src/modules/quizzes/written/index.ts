@@ -1,6 +1,11 @@
 import type { Difficulty } from '../evaluator.js';
 import jss1 from './jss1.js';
+import jss2 from './jss2.js';
+import jss3 from './jss3.js';
 import junior from './junior.js';
+import ss1 from './ss1.js';
+import ss2 from './ss2.js';
+import ss3 from './ss3.js';
 
 /** A question written by hand: something to work out or apply, where the notes only give words and their meanings. */
 export interface Written {
@@ -32,4 +37,4 @@ export function parseWritten(text: string): Written[] {
 }
 
 /** Every question written by hand. */
-export const written = (): Written[] => [jss1, junior].flatMap(parseWritten);
+export const written = (): Written[] => [jss1, junior, jss2, jss3, ss1, ss2, ss3].flatMap(parseWritten);

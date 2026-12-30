@@ -39,13 +39,13 @@ export class AnthropicClient {
     this.http = options.fetch ?? fetch;
   }
 
-  async complete(input: { system: string; user: string; maxTokens: number; signal: AbortSignal }): Promise<Completion> {
+  async complete(input: { system: string; user: string; maxTokens: number; effort: 'low' | 'medium'; signal: AbortSignal }): Promise<Completion> {
     let response: Response;
     try {
       response = await this.http(`${this.options.baseUrl}/v1/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': this.options.apiKey, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model: this.options.model, max_tokens: input.maxTokens, system: input.system, messages: [{ role: 'user', content: input.user }] }),
+        body: JSON.stringify({ model: this.options.model, max_tokens: input.maxTokens, output_config: { effort: input.effort }, system: input.system, messages: [{ role: 'user', content: input.user }] }),
         redirect: 'error',
         signal: input.signal,
       });

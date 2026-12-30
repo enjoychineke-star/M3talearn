@@ -60,8 +60,8 @@ describe('confirming an email address', () => {
 
 describe('JAMB practice', () => {
   const SS3 = { ...ADA, level: 'ss3' };
-  const HOME = { open: true, papers: { full: { english: 60, other: 40, minutes: 120 }, short: { english: 15, other: 15, minutes: 40 } }, subjects: ['Physics', 'Chemistry', 'Biology', 'Economics'], current: null, history: [] };
-  const paper: Paper = { id: 'e1', kind: 'short', secondsLeft: 2400, sections: [{ subject: 'Use of English', from: 1, count: 1 }, { subject: 'Physics', from: 2, count: 1 }], questions: [{ number: 1, prompt: 'Pick the noun', options: ['run', 'dog', 'red', 'fast'], chosen: null }, { number: 2, prompt: 'Unit of force', options: ['newton', 'joule', 'watt', 'volt'], chosen: null }] };
+  const HOME = { open: true, papers: { full: { english: 60, other: 40, minutes: 120 }, short: { english: 15, other: 15, minutes: 40 } }, subjects: ['Physics', 'Chemistry', 'Biology', 'Economics'], waec: { questions: 50, minutes: 60, subjects: ['Physics'] }, path: { open: false, questions: 36, minutes: 40 }, current: null, history: [] };
+  const paper: Paper = { id: 'e1', kind: 'short', secondsLeft: 2400, sections: [{ subject: 'Use of English', from: 0, count: 1 }, { subject: 'Physics', from: 1, count: 1 }], questions: [{ number: 1, prompt: 'Pick the noun', options: ['run', 'dog', 'red', 'fast'], chosen: null }, { number: 2, prompt: 'Unit of force', options: ['newton', 'joule', 'watt', 'volt'], chosen: null }] };
   const review: ExamReview = { id: 'e1', kind: 'short', finishedAt: '2026-12-29T10:00:00Z', result: { total: 200, outOf: 400, correct: 1, answered: 1, questions: 2, minutes: 1, subjects: [{ subject: 'Use of English', score: 100, correct: 1, count: 1 }], revise: [{ topic: 'Forces', subject: 'Physics', wrong: 1, count: 1 }] }, sections: paper.sections, questions: [{ ...paper.questions[1]!, topic: 'Forces', correct: 0, explanation: 'Force is in newtons.' }] };
   it('needs three subjects, keeps each answer, and warns about blanks before marking', async () => {
     const sent = open('/jamb', { 'GET /api/me': [200, SS3], 'GET /api/exams': [200, HOME], 'POST /api/exams': [200, { paper }], 'PUT /api/exams/e1/answers': [204], 'POST /api/exams/e1/finish': [200, review], 'GET /api/exams/e1': [200, review] });
@@ -89,7 +89,7 @@ describe('JAMB practice', () => {
 });
 
 describe('my path', () => {
-  const view: Guidance = { stage: 'junior', interests: [{ id: 'build', text: 'Fixing things', answer: 2 }, { id: 'write', text: 'Writing stories', answer: null }], track: null, chosen: [], quizzed: 0, streams: [{ id: 'science', name: 'Science', about: 'Physics and more.', careers: ['Engineer'], fit: 80, because: ['You enjoy fixing things'], subjects: ['Physics'] }], courses: [] };
+  const view: Guidance = { stage: 'junior', interests: [{ id: 'build', text: 'Fixing things', answer: 2 }, { id: 'write', text: 'Writing stories', answer: null }], track: null, chosen: [], quizzed: 0, streams: [{ id: 'science', name: 'Science', about: 'Physics and more.', careers: ['Engineer'], fit: 80, because: ['You enjoy fixing things'], subjects: ['Physics'] }], courses: [], finder: null };
   it('keeps earlier answers when another is given', async () => {
     const sent = open('/path', { 'GET /api/me': [200, { ...ADA, level: 'jss3' }], 'GET /api/guidance': [200, view], 'PUT /api/guidance/interests': [200, view], 'PUT /api/guidance/track': [200, { ...view, track: 'science' }] });
     const row = await screen.findByRole('group', { name: 'Writing stories' });

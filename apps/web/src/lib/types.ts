@@ -77,13 +77,16 @@ export interface Suggestion { kind: 'mistakes' | 'topic'; topicId: string | null
 export interface SyllabusTopic { id: string; name: string }
 export interface Syllabus { subjects: { id: string; name: string; levels: { level: Level; name: string; topics: SyllabusTopic[] }[] }[] }
 
-export type PaperKind = 'full' | 'short';
+export type PaperKind = 'full' | 'short' | 'waec' | 'path';
+/** `from` in a section is the place of its first question, counted from 0. */
 export interface Paper { id: string; kind: PaperKind; secondsLeft: number; sections: { subject: string; from: number; count: number }[]; questions: { number: number; prompt: string; options: string[]; chosen: number | null }[] }
-export interface PastPaper { id: string; kind: PaperKind; finishedAt: string; total: number; outOf: number; subjects: string[] }
+export interface PastPaper { id: string; kind: PaperKind; finishedAt: string; total: number; outOf: number; subjects: string[]; grade?: string }
 export interface ExamOverview {
   open: boolean;
-  papers: Record<PaperKind, { english: number; other: number; minutes: number }>;
+  papers: Record<'full' | 'short', { english: number; other: number; minutes: number }>;
   subjects: string[];
+  waec: { questions: number; minutes: number; subjects: string[] };
+  path: { open: boolean; questions: number; minutes: number };
   current: { id: string; kind: PaperKind; secondsLeft: number; subjects: string[] } | null;
   history: PastPaper[];
 }
@@ -91,6 +94,7 @@ export interface ExamReview {
   id: string;
   kind: PaperKind;
   finishedAt: string;
+  grade?: string;
   result: { total: number; outOf: number; correct: number; answered: number; questions: number; minutes: number; subjects: { subject: string; score: number; correct: number; count: number }[]; revise: { topic: string; subject: string; wrong: number; count: number }[] };
   sections: { subject: string; from: number; count: number }[];
   questions: { number: number; topic: string; prompt: string; options: string[]; chosen: number | null; correct: number; explanation: string }[];
@@ -98,6 +102,26 @@ export interface ExamReview {
 
 export interface StreamFit { id: Track; name: string; about: string; careers: string[]; fit: number | null; because: string[]; subjects: string[] }
 export interface CourseFit { id: string; name: string; field: string; work: string; subjects: string[]; rule: string; missing: string[]; untested: string[]; fit: number | null; because: string[] }
+export interface PathFinder {
+  dreams: { id: string; name: string; field: string; work: string }[];
+  dream: { id: string; name: string; work: string; streams: Track[]; foundation: { subject: string; score: number | null; leadsTo: string[] }[] } | null;
+  goal: string;
+  /** The mark to reach in the subjects a dream needs. */
+  aim: number;
+  test: { scores: Record<Track, number>; finishedAt: string } | null;
+  advice: { state: 'start' | 'agree' | 'differ' | 'marks'; title: string; text: string; steps: string[]; near: string[] };
+}
+export interface ExamYear {
+  today: string;
+  track: Track | null;
+  goals: { waecOn: string | null; jambOn: string | null; jambTarget: number | null };
+  subjects: { subject: string; grade: string | null; score: number | null; papers: number; quiz: number | null }[];
+  credits: number;
+  creditsNeeded: number;
+  courses: { id: string; name: string; subjects: { subject: string; grade: string | null; credit: boolean }[]; ready: boolean }[];
+  next: string[];
+  jamb: { last: number; best: number } | null;
+}
 export interface Guidance {
   stage: 'junior' | 'senior' | null;
   interests: { id: string; text: string; answer: 0 | 1 | 2 | null }[];
@@ -106,6 +130,8 @@ export interface Guidance {
   quizzed: number;
   streams: StreamFit[];
   courses: CourseFit[];
+  /** Only in junior classes. */
+  finder: PathFinder | null;
 }
 
 export interface ClassInfo { id: string; name: string; subject: string; studentCount: number }
@@ -202,4 +228,5 @@ export interface Challengeable { quizId: string; topic: string; subject: string;
 /** The text was not published, because it may mean that someone is in danger. */
 export interface Held { held: true; message: string }
 export interface ReviewItem { type: 'post' | 'answer'; id: string; title: string; text: string; status: string; unsafe: boolean; author: string; level: Level | null; teacher: boolean; createdAt: string; reports: { reason: string; detail: string; by: 'site' | 'user' }[] }
+export interface TutorReport { id: string; reason: string; detail: string; question: string; answer: string; student: string; level: Level | null; createdAt: string }
 export interface ReviewQueue { items: ReviewItem[]; muted: { id: string; name: string; until: string }[] }

@@ -209,6 +209,15 @@ describe('admin pages for both', () => {
     expect(bodies(sent, 'POST /api/admin/community/review')).toEqual([{ type: 'post', id: 'p1', action: 'remove', muteDays: 7 }]);
   });
 
+  it('shows AI tutor answers students reported, and closes one', async () => {
+    const item = { id: 'r1', reason: 'unsafe', detail: 'It scared me', question: 'What is fire?', answer: 'Something odd', student: 'Bola Ade', level: 'jss2', createdAt: POST.createdAt };
+    const sent = open('/dashboard?tab=community', { ...ADMIN, 'GET /api/admin/community': [200, { items: [], muted: [] }], 'GET /api/admin/tutor-reports': [200, { items: [item] }], 'POST /api/admin/tutor-reports/r1/close': [200, { ok: true }] });
+    await screen.findByText('It scared me');
+    press('Close the report from Bola Ade');
+    await screen.findByText('Closed.');
+    expect(bodies(sent, 'POST /api/admin/tutor-reports/r1/close')).toHaveLength(1);
+  });
+
   it('lists payments and checks one with Paystack', async () => {
     const order = { id: 'o1', reference: REF, kind: 'renew', forSchool: false, seats: 1, amountKobo: 350_000, status: 'pending', testMode: false, createdAt: POST.createdAt, paidAt: null, startsAt: null, endsAt: null, checkoutUrl: null, payer: 'Ada Okafor', school: null, channel: null };
     const sent = open('/dashboard?tab=payments', { ...ADMIN, 'GET /api/admin/payments': [200, { enabled: true, testMode: false, total: 1, page: 1, pageSize: 20, items: [order] }], 'POST /api/admin/payments/o1/check': [200, { status: 'paid' }] });

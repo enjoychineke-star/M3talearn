@@ -9,14 +9,19 @@ import type { RateLimiter } from '../../platform/rate-limit.js';
 import { AnthropicModel } from './anthropic-model.js';
 import type { CircuitBreaker } from '../../platform/ai/breaker.js';
 import { OfflineModel } from './offline-model.js';
+import type { AdminApi } from '../admin/index.js';
+import type { AuthApi } from '../auth/index.js';
+import type { Notifications } from '../notifications/index.js';
 import type { CurriculumApi } from '../curriculum/index.js';
 import type { QuizzesApi } from '../quizzes/index.js';
 import type { TopicLibrary } from './library.js';
 import { PHOTO_BODY_LIMIT } from './photo.js';
 import { messageBody, TutorService } from './service.js';
+import { reportBody, reportParams, TutorReports } from './reports.js';
 import type { TutorModel, WireEvent } from './types.js';
 
 export type { TutorModel, ModelEvent, ModelRequest } from './types.js';
+export { needsCare } from './care.js';
 
 /**
  * Tutor module: conversations with the AI tutor. The answer comes from a TutorModel (the built-in one or the Claude
@@ -43,6 +48,10 @@ export function createTutor(deps: {
   config: TutorConfig;
   quizzes: Pick<QuizzesApi, 'mistake' | 'workedExamples'>;
   curriculum: Pick<CurriculumApi, 'search' | 'terms' | 'notes' | 'allNotes'>;
+  auth: Pick<AuthApi, 'profiles' | 'adminContacts'>;
+  admin: Pick<AdminApi, 'audit'>;
+  notifications: Pick<Notifications, 'sendSafetyAlert'>;
+  publicUrl: string;
   log: Logger;
   model?: TutorModel;
   breaker?: CircuitBreaker;
@@ -70,9 +79,14 @@ export function createTutor(deps: {
     ...(deps.breaker ? { breaker: deps.breaker } : {}),
     ...(deps.maxConcurrent !== undefined ? { maxConcurrent: deps.maxConcurrent } : {}),
   });
+  const reports = new TutorReports({ ...deps, now: deps.now ?? (() => new Date()) });
   return {
     registerRoutes(app) {
       app.get('/api/tutor', { preHandler: deps.guard('student') }, async () => ({ photos: service.photos, ai: service.ai }));
+
+      app.post('/api/tutor/report', { preHandler: deps.guard('student') }, async (request) => reports.report(principalOf(request).userId, parse(reportBody, request.body)));
+      app.get('/api/admin/tutor-reports', { preHandler: deps.guard('admin') }, async () => reports.open());
+      app.post('/api/admin/tutor-reports/:id/close', { preHandler: deps.guard('admin') }, async (request) => reports.close(principalOf(request), parse(reportParams, request.params).id));
 
       // Signed in first, body second: nobody else gets to send us megabytes.
       app.post('/api/tutor/messages', { onRequest: deps.guard('student'), bodyLimit: PHOTO_BODY_LIMIT }, async (request, reply) => {
@@ -100,7 +114,10 @@ export function createTutor(deps: {
       });
     },
     registerWorker(registry) {
-      registry.every('tutor.purge', 6 * 60 * 60_000, () => service.purge());
+      registry.every('tutor.purge', 6 * 60 * 60_000, async () => {
+        await service.purge();
+        await reports.purge();
+      });
     },
   };
 }

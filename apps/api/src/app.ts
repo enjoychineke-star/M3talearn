@@ -14,7 +14,7 @@ import { createGuidance } from './modules/guidance/index.js';
 import { createInsights } from './modules/insights/index.js';
 import { createPayments, type PaymentGateway } from './modules/payments/index.js';
 import { createPlanner } from './modules/planner/index.js';
-import { createTutor } from './modules/tutor/index.js';
+import { createTutor, needsCare } from './modules/tutor/index.js';
 import type { TutorModel } from './modules/tutor/index.js';
 import { createNotifications, type MailTransport } from './modules/notifications/index.js';
 import { createQuizzes } from './modules/quizzes/index.js';
@@ -66,15 +66,15 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
   const classes = createClasses({ db, limiter, guard: auth.guard, auth: auth.api, quizzes: quizzes.api, curriculum: curriculum.api });
 
   const clock = deps.now ? () => new Date(deps.now?.() ?? Date.now()) : undefined;
-  const guidance = createGuidance({ db, limiter, guard: auth.guard, quizzes: quizzes.api, curriculum: curriculum.api });
   const exams = createExams({ db, limiter, guard: auth.guard, quizzes: quizzes.api, curriculum: curriculum.api, ...(clock ? { now: clock } : {}) });
+  const guidance = createGuidance({ db, limiter, guard: auth.guard, quizzes: quizzes.api, curriculum: curriculum.api, exams: exams.api, ...(clock ? { now: clock } : {}) });
   const planner = createPlanner({ db, limiter, guard: auth.guard, quizzes: quizzes.api, guidance: guidance.api, ...(clock ? { now: clock } : {}) });
   const insights = createInsights({ db, limiter, guard: auth.guard, quizzes: quizzes.api, planner: planner.api, guidance: guidance.api, ...(clock ? { now: clock } : {}) });
-  const tutor = createTutor({ db, limiter, guard: auth.guard, config: config.tutor, quizzes: quizzes.api, curriculum: curriculum.api, log, ...(deps.tutorModel ? { model: deps.tutorModel } : {}), ...(clock ? { now: clock } : {}) });
   const authoring = createAuthoring({ db, limiter, guard: auth.guard, quizzes: quizzes.api, curriculum: curriculum.api, config: config.authoring, provider: config.tutor, log, ...(deps.questionWriter ? { writer: deps.questionWriter } : {}), ...(clock ? { now: clock } : {}) });
   const notes = createNotes({ db, limiter, guard: auth.guard, ...(clock ? { now: clock } : {}) });
   const flashcards = createFlashcards({ db, limiter, guard: auth.guard, notes: notes.api, quizzes: quizzes.api, curriculum: curriculum.api, guidance: guidance.api, config: config.flashcards, provider: config.tutor, log, ...(deps.cardWriter ? { writer: deps.cardWriter } : {}), ...(clock ? { now: clock } : {}) });
   const admin = createAdmin({ db, config, guard: auth.guard, auth: auth.api, classes: classes.api, quizzes: quizzes.api, ...(deps.now ? { now: () => new Date(deps.now?.() ?? Date.now()) } : {}) });
+  const tutor = createTutor({ db, limiter, guard: auth.guard, config: config.tutor, quizzes: quizzes.api, curriculum: curriculum.api, auth: auth.api, admin: admin.api, notifications: notifications.api, publicUrl: config.publicUrl, log, ...(deps.tutorModel ? { model: deps.tutorModel } : {}), ...(clock ? { now: clock } : {}) });
 
   const payments = createPayments({ db, config, limiter, guard: auth.guard, auth: auth.api, admin: admin.api, notifications: notifications.api, log, ...(deps.paymentGateway ? { gateway: deps.paymentGateway } : {}), ...(clock ? { now: clock } : {}) });
 
@@ -83,6 +83,9 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
   // Who may use what needs a plan is decided here, once, for every module. Anyone a route's own guard will refuse is left to it.
   app.addHook('preHandler', async (request) => {
     const who = request.principal;
+    // A child asking for help is never shown a price first. The tutor answers these itself, without the AI.
+    const message = request.routeOptions.url === '/api/tutor/messages' ? (request.body as { message?: unknown } | undefined)?.message : undefined;
+    if (typeof message === 'string' && needsCare(message.trim())) return;
     if (who?.role === 'student' && PAID_ROUTES.has(`${request.method} ${request.routeOptions.url ?? ''}`) && (who.emailVerified || !config.smtpUrl)) await payments.api.requireAccess(who);
   });
 

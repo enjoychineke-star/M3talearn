@@ -1,4 +1,5 @@
 import type { Track } from '../curriculum/index.js';
+import type { PathScores } from '../exams/index.js';
 import { COURSES, INTERESTS, STREAMS, type Course, type InterestId } from './data.js';
 
 export type Interests = Readonly<Partial<Record<InterestId, number>>>;
@@ -39,11 +40,22 @@ function scoreReasons(scores: Scores, subjects: readonly string[]): string[] {
   ];
 }
 
-export function streamFits(interests: Interests, scores: Scores): Array<Fit & { id: Track; name: string; about: string; careers: readonly string[] }> {
+/** What JSS students can add to their marks and likes. `dreamFit` says how much of what the dream needs a stream teaches, 0 to 1. */
+export interface Extra { readonly test: PathScores | null; readonly dream: Course | null; readonly dreamFit: (track: Track) => number }
+
+export function streamFits(interests: Interests, scores: Scores, extra?: Extra): Array<Fit & { id: Track; name: string; about: string; careers: readonly string[] }> {
   return STREAMS.map(({ id, name, about, careers, signs }) => {
     const ids = INTERESTS.filter((i) => (i.tracks as readonly Track[]).includes(id)).map((i) => i.id);
-    const fit = blend(average(signs.flatMap((s) => scores[s] ?? [])), liking(interests, ids));
-    return { id, name, about, careers, fit, because: [...scoreReasons(scores, signs), ...enjoyed(interests, ids).slice(0, 2).map((t) => `You said: “${t}”`)] };
+    const test = extra?.test?.[id];
+    const marks = average([average(signs.flatMap((s) => scores[s] ?? [])), test ?? null].filter((v) => v !== null));
+    const liked = liking(interests, ids);
+    // A dream counts for a fifth. The rest is marks and likes, weighed as before.
+    const fit = extra?.dream ? Math.round((blend(marks, liked) ?? 50) * 0.8 + extra.dreamFit(id) * 20) : blend(marks, liked);
+    const own = [
+      ...(extra?.dream && extra.dreamFit(id) === 1 ? [`It leads to your dream: ${extra.dream.name}.`] : []),
+      ...(test === undefined ? [] : [`You scored ${test}% in this part of the Path Finder.`]),
+    ];
+    return { id, name, about, careers, fit, because: [...own, ...scoreReasons(scores, signs), ...enjoyed(interests, ids).slice(0, 2).map((t) => `You said: “${t}”`)] };
   }).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1));
 }
 

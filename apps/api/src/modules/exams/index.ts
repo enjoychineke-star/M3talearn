@@ -5,13 +5,21 @@ import { parse, principalOf, type Guard } from '../../platform/http.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import type { CurriculumApi } from '../curriculum/index.js';
 import type { QuizzesApi } from '../quizzes/index.js';
-import { answerBody, ExamService, startBody } from './service.js';
+import { answerBody, ExamService, startBody, type ExamRecord } from './service.js';
+
+export { gradeOf, isCredit, type Grade } from './grades.js';
+export type { ExamRecord, PathScores } from './service.js';
 
 /**
- * Exams module: JAMB practice for SS 3. A paper is Use of English and three subjects, against the clock, with no marks
- * shown until the end. It borrows questions from the quizzes module and does not change a student's quiz averages.
+ * Exams module: timed papers. For SS 3, JAMB practice (Use of English and three subjects) and WAEC practice (one subject,
+ * with a grade). For JSS 3, the Path Finder, which compares the three streams. No marks are shown until the end. It borrows questions from the quizzes module and does not change a student's quiz averages.
  */
+export interface ExamsApi {
+  record(userId: string): Promise<ExamRecord>;
+}
+
 export interface ExamsModule {
+  readonly api: ExamsApi;
   registerRoutes(app: FastifyInstance): void;
 }
 
@@ -20,6 +28,7 @@ const params = z.object({ id: z.string().uuid() });
 export function createExams(deps: { db: Db; limiter: RateLimiter; guard: Guard; quizzes: QuizzesApi; curriculum: CurriculumApi; now?: () => Date }): ExamsModule {
   const service = new ExamService({ ...deps, now: deps.now ?? (() => new Date()) });
   return {
+    api: { record: (userId) => service.record(userId) },
     registerRoutes(app) {
       const student = { preHandler: deps.guard('student') };
       app.get('/api/exams', student, async (request) => service.overview(principalOf(request).userId, principalOf(request).level));

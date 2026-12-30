@@ -23,6 +23,8 @@ const NAV: Readonly<Record<Role, readonly NavItem[]>> = {
     { to: '/dashboard', label: 'Dashboard', icon: 'i-dashboard' },
     { to: '/plan', label: 'Study plan', icon: 'i-calendar' },
     { to: '/quiz', label: 'Quizzes', icon: 'i-quiz' },
+    { to: '/exam-year', label: 'My exam year', icon: 'i-flame', only: 'ss3' },
+    { to: '/waec', label: 'WAEC practice', icon: 'i-check', only: 'ss3' },
     { to: '/jamb', label: 'JAMB practice', icon: 'i-target', only: 'ss3' },
     { to: '/analytics', label: 'Analytics', icon: 'i-analytics' },
     { to: '/tutor', label: 'AI Tutor', icon: 'i-tutor' },

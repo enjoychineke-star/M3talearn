@@ -76,7 +76,7 @@ export class AnthropicQuestionWriter implements QuestionWriter {
   }
 
   async write(request: WriteRequest, signal: AbortSignal): Promise<WriteResult> {
-    const done = await this.client.complete({ system: SYSTEM_PROMPT, user: describe(request), maxTokens: request.maxOutputTokens, signal });
+    const done = await this.client.complete({ system: SYSTEM_PROMPT, user: describe(request), maxTokens: request.maxOutputTokens, effort: 'medium', signal });
     const json = done.text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
     let parsed: z.infer<typeof output>;
     try {

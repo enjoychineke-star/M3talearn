@@ -15,6 +15,7 @@ import { CommunityPost } from './pages/CommunityPost';
 import { Dashboard } from './pages/Dashboard';
 import { FlashcardDeck, Flashcards, StudyDeck } from './pages/Flashcards';
 import { Exam } from './pages/Exam';
+import { ExamYear } from './pages/ExamYear';
 import { Forgot } from './pages/Forgot';
 import { Guidance } from './pages/Guidance';
 import { Login } from './pages/Login';
@@ -118,7 +119,10 @@ export function App() {
           <Route path="quiz" element={<QuizPage />} />
           <Route path="flashcards/:deckId/browse" element={<BrowseDeck />} />
           <Route path="path" element={<Guidance />} />
-          <Route path="jamb" element={<Exam />} />
+          <Route path="path/finder" element={<Exam key="path" mode="path" />} />
+          <Route path="exam-year" element={<ExamYear />} />
+          <Route path="waec" element={<Exam key="waec" mode="waec" />} />
+          <Route path="jamb" element={<Exam key="jamb" mode="jamb" />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="tutor" element={<Tutor />} />
           <Route path="plan" element={<Planner />} />

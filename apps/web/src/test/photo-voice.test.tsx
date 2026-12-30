@@ -5,7 +5,7 @@ import { pickVoice, pieces, sayBlocks, sayMath } from '../lib/speech';
 import { newConversation, parseStored, toStored } from '../lib/tutor';
 import { ADA, open, type Answer } from './open';
 
-const answer = (...blocks: object[]): string => [{ type: 'start', approach: { kind: 'worked', label: 'Worked answer' } }, ...blocks.map((block) => ({ type: 'block', block })), { type: 'done' }].map((l) => JSON.stringify(l)).join('\n');
+const answer = (...blocks: object[]): string => [{ type: 'start', approach: { kind: 'worked', label: 'Worked answer' } }, ...blocks.map((block) => ({ type: 'block', block })), { type: 'done', answer: '41' }].map((l) => JSON.stringify(l)).join('\n');
 const routes = (photos: boolean): Record<string, Answer> => ({
   'GET /api/me': [200, ADA],
   'GET /api/tutor': [200, { photos }],
@@ -17,6 +17,24 @@ afterEach(cleanup);
 const pretend = (features: Record<string, unknown>) => Object.assign(window, features);
 const forget = (...names: string[]) => names.forEach((name) => Reflect.deleteProperty(window, name));
 const picture = () => new File(['x'], 'page.png', { type: 'image/png' });
+
+describe('an answer that is not right', () => {
+  it('can be reported, and says what the team will see', async () => {
+    const sent = open('/tutor', { ...routes(false), 'POST /api/tutor/report': [200, { ok: true }] });
+    const box = await screen.findByLabelText('Message your AI tutor');
+    expect(screen.getByText(/You are talking to an AI, not a person/)).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'Solve it' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Report' }));
+    expect(screen.getByText(/not the rest of your chat/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    expect(screen.getByText('Choose what is wrong.')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('I think it is wrong'));
+    fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    await screen.findByText('You reported this answer.');
+    expect(sent.find((s) => s.key === 'POST /api/tutor/report')?.body).toEqual({ answer: '41', reason: 'wrong', detail: '' });
+  });
+});
 
 describe('saying an answer', () => {
   it('reads formulas as words', () => {

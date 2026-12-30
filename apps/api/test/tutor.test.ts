@@ -617,7 +617,7 @@ describe('tutor: stopping and cleaning up', () => {
 interface Fake {
   readonly url: string;
   readonly seen: Array<{ path: string; headers: IncomingMessage['headers']; body: { model: string; max_tokens: number; stream: boolean; system: string; output_config: { effort: string }; messages: Array<{ role: string; content: unknown }> } }>;
-  mode: 'ok' | 'error' | 'garbage' | 'hang' | 'bad-photo' | 'refusal';
+  mode: 'ok' | 'error' | 'garbage' | 'hang' | 'bad-photo' | 'refusal' | 'cut' | 'no-credit';
   text: string;
   closed: boolean;
   close(): Promise<void>;
@@ -640,6 +640,11 @@ async function fakeApi(): Promise<Fake> {
         res.end('{"error":{"message":"internal secret sk-test-secret echo"}}');
         return;
       }
+      if (fake.mode === 'no-credit') {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end('{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low"}}');
+        return;
+      }
       if (fake.mode === 'bad-photo') {
         res.writeHead(400, { 'content-type': 'application/json' });
         res.end('{"type":"error","error":{"type":"invalid_request_error","message":"Could not process image"}}');
@@ -659,7 +664,7 @@ async function fakeApi(): Promise<Fake> {
       }
       const text = fake.mode === 'garbage' ? 'not json\nstill not json\n{"type":"nope"}\nignored\n' : fake.text;
       for (let i = 0; i < text.length; i += 7) sse(res, 'content_block_delta', { delta: { type: 'text_delta', text: text.slice(i, i + 7) } });
-      sse(res, 'message_delta', { usage: { output_tokens: 42 } });
+      sse(res, 'message_delta', { ...(fake.mode === 'cut' ? { delta: { stop_reason: 'max_tokens' } } : {}), usage: { output_tokens: 42 } });
       res.end();
     });
   });
@@ -750,6 +755,20 @@ describe('tutor: the Claude API model', () => {
     await assert.rejects(collect(model().reply(REQUEST('x'), never)), ModelError);
     fake.mode = 'refusal';
     await assert.rejects(collect(model().reply(REQUEST('x'), never)), reason('declined'));
+  });
+
+  it('says in the log when the account has run out of credit', async () => {
+    fake.mode = 'no-credit';
+    await assert.rejects(collect(model().reply(REQUEST('x'), never)), /out of credit/);
+    await assert.rejects(collect(model().reply({ ...REQUEST('x'), photo: PHOTO }, never)), /out of credit/);
+  });
+
+  it('drops a half-written line when it runs out of room, and offers to go on', async () => {
+    fake.mode = 'cut';
+    fake.text = `${ANSWER_LINES.split('\n').slice(0, 3).join('\n')}\n{"type":"block","block":{"type":"text","te`;
+    const events = (await collect(model().reply(REQUEST('x'), never))).filter((e) => e.type !== 'usage');
+    assert.deepEqual(events.map((e) => e.type), ['start', 'block', 'followups']);
+    assert.match(JSON.stringify(events.at(-1)), /Continue/);
   });
 
   it('gives up on output that is not in the agreed format', async () => {

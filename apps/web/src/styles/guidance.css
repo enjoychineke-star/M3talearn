@@ -43,3 +43,33 @@
 @media (max-width: 640px) {
   .likes, .routes { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The dream form, and My exam year. */
+.path__gap { margin: 14px 0; }
+.path__sub { margin: 0 0 8px; font-size: 15px; }
+.path__empty strong { color: var(--text); }
+.goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end; }
+.goals__wide, .goals__dream { grid-column: span 2; }
+.goals .btn { min-height: 46px; justify-self: start; }
+.goals__error { grid-column: 1 / -1; }
+.goals__error:empty { display: none; }
+.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.counts li { display: grid; align-content: start; gap: 4px; padding: 16px; border: 1px solid var(--line-soft); border-radius: 14px; background: rgb(var(--inset-rgb) / 0.6); }
+.counts span, .counts small { color: var(--muted); font-size: 13.5px; }
+.counts strong { font-size: 21px; letter-spacing: -0.01em; }
+.steps { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; counter-reset: step; }
+.steps li { display: flex; align-items: center; gap: 12px; counter-increment: step; }
+.steps li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); font-size: 13px; font-weight: 600; }
+.steps li > span:first-of-type { flex: 1; min-width: 0; }
+.steps .btn { text-decoration: none; }
+.needs { width: 100%; display: grid; }
+.needs li { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 0; border-top: 1px solid var(--line-soft); font-size: 14.5px; }
+.needs li:first-child { border-top: 0; }
+.needs li > span:first-child { flex: 1; min-width: 0; }
+.needs small { display: block; color: var(--muted); font-size: 13px; }
+.needs strong { font-size: 14px; text-align: right; }
+.needs .btn { text-decoration: none; }
+@media (max-width: 640px) {
+  .goals { grid-template-columns: minmax(0, 1fr); }
+  .goals__wide, .goals__dream { grid-column: auto; }
+}

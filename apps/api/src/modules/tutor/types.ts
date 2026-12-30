@@ -72,7 +72,7 @@ export type ModelEvent =
   | { readonly type: 'meta'; readonly topic: TopicId | null; readonly kind: ApproachKind };
 
 /** What the student interface receives, one JSON object per line. */
-export type WireEvent = ContentEvent | { readonly type: 'done' } | { readonly type: 'error'; readonly code: 'server' | 'rate' | 'unauthorized' };
+export type WireEvent = ContentEvent | { readonly type: 'done'; /** Names the saved answer, so the student can report it. */ readonly answer: string } | { readonly type: 'error'; readonly code: 'server' | 'rate' | 'unauthorized' };
 
 export interface HistoryEntry {
   readonly role: 'student' | 'tutor';

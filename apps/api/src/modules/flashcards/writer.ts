@@ -211,7 +211,7 @@ export class AnthropicCardWriter implements CardWriter {
   }
 
   async write(request: CardRequest, signal: AbortSignal): Promise<CardResult> {
-    const done = await this.client.complete({ system: SYSTEM_PROMPT, user: describe(request), maxTokens: request.maxOutputTokens, signal });
+    const done = await this.client.complete({ system: SYSTEM_PROMPT, user: describe(request), maxTokens: request.maxOutputTokens, effort: 'low', signal });
     const json = done.text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
     let parsed: z.infer<typeof output>;
     try {

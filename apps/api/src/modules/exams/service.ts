@@ -7,25 +7,51 @@ import type { Level } from '../../platform/levels.js';
 import type { RateLimiter } from '../../platform/rate-limit.js';
 import type { CurriculumApi } from '../curriculum/index.js';
 import type { ExamQuestion, QuizzesApi } from '../quizzes/index.js';
+import { gradeOf, type Grade } from './grades.js';
 
 /** The two papers on offer. The full one has the shape of the UTME: 180 questions in two hours, marked out of 400. */
 export const PAPERS = {
   full: { english: 60, other: 40, minutes: 120 },
   short: { english: 15, other: 15, minutes: 40 },
 } as const;
-export type PaperKind = keyof typeof PAPERS;
+export type PaperKind = keyof typeof PAPERS | 'waec' | 'path';
+/** One subject, as in the WAEC objective paper. */
+export const WAEC = { questions: 50, minutes: 60 } as const;
+/** The Path Finder: 12 questions from the JSS subjects that lead to each stream. */
+export const PATH = {
+  minutes: 40,
+  parts: [
+    { name: 'Science', id: 'science', from: { 'Basic Science': 6, Mathematics: 4, 'Basic Technology': 2 } },
+    { name: 'Arts', id: 'arts', from: { 'English Language': 4, 'Social Studies': 3, 'Civic Education': 3, History: 2 } },
+    { name: 'Commercial', id: 'commercial', from: { 'Business Studies': 8, Mathematics: 4 } },
+  ],
+} as const;
 
 const ENGLISH = 'English Language';
 const USE_OF_ENGLISH = 'Use of English';
 const SENIOR: readonly Level[] = ['ss1', 'ss2', 'ss3'];
+const JUNIOR: readonly Level[] = ['jss1', 'jss2', 'jss3'];
 /** An answer sent in the last second may take a moment to arrive. */
 const GRACE_MS = 5000;
 
-export const startBody = z.object({ kind: z.enum(['full', 'short']), subjects: z.array(z.string().min(1).max(60)).length(3, 'Choose three subjects to go with Use of English.') });
+const subjectName = z.string().min(1).max(60);
+export const startBody = z.discriminatedUnion('kind', [
+  z.object({ kind: z.enum(['full', 'short']), subjects: z.array(subjectName).length(3, 'Choose three subjects to go with Use of English.') }),
+  z.object({ kind: z.literal('waec'), subjects: z.array(subjectName).length(1, 'Choose one subject.') }),
+  z.object({ kind: z.literal('path') }),
+]);
 export const answerBody = z.object({ number: z.number().int().min(1).max(180), option: z.number().int().min(0).max(3).nullable() });
 
 interface Section { subject: string; from: number; count: number }
 interface Item { id: string; order: number[] }
+export type PathScores = Readonly<Record<'science' | 'arts' | 'commercial', number>>;
+export interface ExamRecord {
+  /** The newest Path Finder: each stream's part out of 100. */
+  readonly path: { readonly scores: PathScores; readonly finishedAt: string } | null;
+  /** By subject. */
+  waec: Record<string, { readonly score: number; readonly grade: Grade; readonly papers: number; readonly finishedAt: string }>;
+  readonly jamb: { readonly last: number; readonly best: number } | null;
+}
 export interface ExamResult {
   readonly total: number;
   readonly outOf: number;
@@ -51,50 +77,56 @@ function shuffledOrder(): number[] {
 }
 
 export class ExamService {
-  constructor(private readonly d: { db: Db; limiter: RateLimiter; quizzes: Pick<QuizzesApi, 'examQuestions' | 'questionsById'>; curriculum: Pick<CurriculumApi, 'subjects'>; now: () => Date }) {}
+  constructor(private readonly d: { db: Db; limiter: RateLimiter; quizzes: Pick<QuizzesApi, 'examQuestions' | 'questionsById'>; curriculum: Pick<CurriculumApi, 'subjects' | 'allNotes'>; now: () => Date }) {}
 
   /** The subjects to choose three from. Use of English is always on the paper. */
   subjects(): string[] {
     return this.d.curriculum.subjects().filter((s) => s.jamb && s.name !== ENGLISH).map((s) => s.name);
   }
 
+  /** Every subject taught in senior secondary. */
+  waecSubjects(): string[] {
+    return [...new Set(this.d.curriculum.allNotes().filter((t) => t.level.startsWith('ss')).map((t) => t.subjectName))];
+  }
+
   async overview(userId: string, level: Level | null) {
     await this.closeExpired(userId);
-    const papers = await this.d.db.query<PaperRow>(`SELECT ${ITEM_COLUMNS} FROM exam_papers WHERE user_id = $1 ORDER BY started_at DESC LIMIT 20`, [userId]);
+    const papers = await this.d.db.query<PaperRow>(`SELECT ${ITEM_COLUMNS} FROM exam_papers WHERE user_id = $1 ORDER BY started_at DESC LIMIT 60`, [userId]);
     const open = papers.find((p) => !p.finished_at);
     return {
       open: level === 'ss3',
       papers: PAPERS,
       subjects: this.subjects(),
+      waec: { ...WAEC, subjects: this.waecSubjects() },
+      path: { open: level === 'jss3', questions: this.pathSize(), minutes: PATH.minutes },
       current: open ? { id: open.id, kind: open.kind, secondsLeft: this.secondsLeft(open), subjects: open.sections.map((s) => s.subject) } : null,
-      history: papers.flatMap((p) => (p.result && p.finished_at ? [{ id: p.id, kind: p.kind, finishedAt: p.finished_at.toISOString(), total: p.result.total, outOf: p.result.outOf, subjects: p.sections.map((s) => s.subject) }] : [])),
+      history: papers.flatMap((p) => (p.result && p.finished_at ? [{ id: p.id, kind: p.kind, finishedAt: p.finished_at.toISOString(), total: p.result.total, outOf: p.result.outOf, subjects: p.sections.map((s) => s.subject), ...this.graded(p.kind, p.result) }] : [])),
     };
   }
 
   async start(userId: string, level: Level | null, body: z.infer<typeof startBody>) {
-    if (level !== 'ss3') throw forbidden('JAMB practice opens in SS 3.');
-    const allowed = new Set(this.subjects());
-    if (new Set(body.subjects).size !== 3 || body.subjects.some((s) => !allowed.has(s))) throw validation('Choose three different subjects from the list.', { subjects: 'Choose three different subjects.' });
+    const { parts, minutes } = this.plan(level, body);
     await this.closeExpired(userId);
     if (await this.open(userId)) throw conflict('You already have a paper open. Finish it first.');
     const gate = await this.d.limiter.hit(`exams:start:${userId}`, 12, 86_400);
     if (!gate.allowed) throw rateLimited(gate.retryAfterSec);
 
-    const shape = PAPERS[body.kind];
     const sections: Section[] = [];
     const items: Item[] = [];
-    for (const subject of [ENGLISH, ...body.subjects]) {
-      const count = subject === ENGLISH ? shape.english : shape.other;
-      const questions = await this.d.quizzes.examQuestions(userId, subject, SENIOR, count);
-      if (questions.length < count) throw conflict(`There are not enough questions in ${subject} for this paper yet.`);
-      sections.push({ subject: subject === ENGLISH ? USE_OF_ENGLISH : subject, from: items.length, count });
-      items.push(...questions.map((q) => ({ id: q.id, order: shuffledOrder() })));
+    for (const part of parts) {
+      const from = items.length;
+      for (const [subject, count] of Object.entries(part.from)) {
+        const questions = await this.d.quizzes.examQuestions(userId, subject, body.kind === 'path' ? JUNIOR : SENIOR, count);
+        if (questions.length < count) throw conflict(`There are not enough questions in ${subject} for this paper yet.`);
+        items.push(...questions.map((q) => ({ id: q.id, order: shuffledOrder() })));
+      }
+      sections.push({ subject: part.name, from, count: items.length - from });
     }
     const now = this.d.now();
     try {
       await this.d.db.query(
         'INSERT INTO exam_papers (user_id, kind, sections, items, started_at, ends_at) VALUES ($1, $2, $3, $4, $5, $6)',
-        [userId, body.kind, JSON.stringify(sections), JSON.stringify(items), now, new Date(now.getTime() + shape.minutes * 60_000)],
+        [userId, body.kind, JSON.stringify(sections), JSON.stringify(items), now, new Date(now.getTime() + minutes * 60_000)],
       );
     } catch (error) {
       if (isUniqueViolation(error, 'exam_papers_one_open')) throw conflict('You already have a paper open. Finish it first.');
@@ -153,6 +185,7 @@ export class ExamService {
       kind: paper.kind,
       finishedAt: paper.finished_at.toISOString(),
       result: paper.result,
+      ...this.graded(paper.kind, paper.result),
       sections: paper.sections,
       questions: paper.items.map((item, i) => {
         const q = this.find(questions, item.id);
@@ -161,7 +194,55 @@ export class ExamService {
     };
   }
 
+  /** What finished papers say, for other modules. A paper that was mostly left blank says nothing, so it is not counted. */
+  async record(userId: string): Promise<ExamRecord> {
+    await this.closeExpired(userId);
+    const papers = (await this.d.db.query<PaperRow>(`SELECT ${ITEM_COLUMNS} FROM exam_papers WHERE user_id = $1 AND finished_at IS NOT NULL ORDER BY started_at DESC LIMIT 200`, [userId]))
+      .flatMap((p) => (p.result && p.finished_at && p.result.answered * 2 >= p.result.questions ? [{ kind: p.kind, result: p.result, at: p.finished_at.toISOString() }] : []));
+    const path = papers.find((p) => p.kind === 'path');
+    const waec: ExamRecord['waec'] = {};
+    for (const p of papers.filter((x) => x.kind === 'waec')) {
+      const s = p.result.subjects[0];
+      if (!s) continue;
+      const known = waec[s.subject];
+      // Newest first: the newest paper gives the grade, the older ones only count.
+      waec[s.subject] = known ? { ...known, papers: known.papers + 1 } : { score: s.score, grade: gradeOf(s.score), papers: 1, finishedAt: p.at };
+    }
+    const jamb = papers.filter((p) => p.kind === 'full' || p.kind === 'short');
+    return {
+      path: path ? { scores: Object.fromEntries(PATH.parts.map((part) => [part.id, path.result.subjects.find((s) => s.subject === part.name)?.score ?? 0])) as PathScores, finishedAt: path.at } : null,
+      waec,
+      jamb: jamb[0] ? { last: jamb[0].result.total, best: Math.max(...jamb.map((p) => p.result.total)) } : null,
+    };
+  }
+
   /* ------------------------------------------------------------------ internals */
+
+  private pathSize(): number {
+    return PATH.parts.reduce((sum, p) => sum + Object.values(p.from).reduce((a, b) => a + b, 0), 0);
+  }
+
+  private graded(kind: PaperKind, result: ExamResult): { grade?: Grade } {
+    return kind === 'waec' ? { grade: gradeOf(result.total) } : {};
+  }
+
+  /** Who may take which paper, and what is on it: each part with how many questions from which subject. */
+  private plan(level: Level | null, body: z.infer<typeof startBody>): { minutes: number; parts: ReadonlyArray<{ name: string; from: Readonly<Record<string, number>> }> } {
+    if (body.kind === 'path') {
+      if (level !== 'jss3') throw forbidden('The Path Finder opens in JSS 3.');
+      return PATH;
+    }
+    if (level !== 'ss3') throw forbidden(body.kind === 'waec' ? 'WAEC practice opens in SS 3.' : 'JAMB practice opens in SS 3.');
+    if (body.kind === 'waec') {
+      const [subject = ''] = body.subjects;
+      if (!this.waecSubjects().includes(subject)) throw validation('Choose a subject from the list.', { subjects: 'Choose a subject from the list.' });
+      return { minutes: WAEC.minutes, parts: [{ name: subject, from: { [subject]: WAEC.questions } }] };
+    }
+    const allowed = new Set(this.subjects());
+    if (new Set(body.subjects).size !== 3 || body.subjects.some((s) => !allowed.has(s))) throw validation('Choose three different subjects from the list.', { subjects: 'Choose three different subjects.' });
+    const shape = PAPERS[body.kind];
+    return { minutes: shape.minutes, parts: [{ name: USE_OF_ENGLISH, from: { [ENGLISH]: shape.english } }, ...body.subjects.map((s) => ({ name: s, from: { [s]: shape.other } }))] };
+  }
 
   private find(questions: readonly ExamQuestion[], id: string): ExamQuestion {
     const q = questions.find((x) => x.id === id);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { api, ApiError, messageOf } from '../lib/api';
 import { count, when } from '../lib/format';
 import type { ExamOverview, ExamReview, Paper, PaperKind } from '../lib/types';
@@ -19,15 +19,93 @@ const clock = (seconds: number): string => {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
 };
-const PAPERS: Readonly<Record<PaperKind, string>> = { full: 'Full paper', short: 'Short paper' };
+const PAPERS: Readonly<Record<PaperKind, string>> = { full: 'Full paper', short: 'Short paper', waec: 'WAEC paper', path: 'Path Finder' };
+type Mode = 'jamb' | 'waec' | 'path';
+const PAGES: Readonly<Record<Mode, { title: string; sub: string; kinds: readonly PaperKind[] }>> = {
+  jamb: { title: 'JAMB practice', kinds: ['full', 'short'], sub: 'Use of English and three subjects, timed like the real thing. These are practice questions from your syllabus, not past JAMB questions, and the score is an estimate.' },
+  waec: { title: 'WAEC practice', kinds: ['waec'], sub: 'One subject at a time, against the clock, with a grade at the end. These are practice questions from your syllabus, not past WAEC questions, and the grade is an estimate.' },
+  path: { title: 'Path Finder', kinds: ['path'], sub: 'Questions from the three streams, so you can see where you are strong today. It helps you choose. It does not choose for you.' },
+};
+type Order = { kind: 'full' | 'short'; subjects: string[] } | { kind: 'waec'; subjects: string[] } | { kind: 'path' };
 
-function Start({ data, busy, onStart, onResume, onOpen }: { data: ExamOverview; busy: boolean; onStart: (kind: PaperKind, subjects: string[]) => void; onResume: () => void; onOpen: (id: string) => void }) {
-  const [kind, setKind] = useState<PaperKind>('short');
-  const [subjects, setSubjects] = useState<string[]>(data.history[0]?.subjects ?? []);
+function JambForm({ data, busy, onStart }: { data: ExamOverview; busy: boolean; onStart: (order: Order) => void }) {
+  const [kind, setKind] = useState<'full' | 'short'>('short');
+  // The three from last time, without Use of English.
+  const [subjects, setSubjects] = useState<string[]>(data.history.find((p) => p.kind === 'full' || p.kind === 'short')?.subjects.filter((s) => data.subjects.includes(s)) ?? []);
   const toggle = (name: string) => setSubjects((now) => (now.includes(name) ? now.filter((n) => n !== name) : now.length < 3 ? [...now, name] : now));
   const left = 3 - subjects.length;
+  return (
+    <form className="qcard" aria-label="New paper" onSubmit={(e: FormEvent) => { e.preventDefault(); if (left === 0) onStart({ kind, subjects }); }}>
+      <fieldset className="hub__topics">
+        <legend>1. Paper</legend>
+        <div className="topics topics--wide">
+          {(['short', 'full'] as const).map((k) => {
+            const p = data.papers[k];
+            return (
+              <label key={k} className="topic">
+                <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
+                <span className="topic__body">
+                  <span className="topic__name">{PAPERS[k]}</span>
+                  <span className="topic__meta">{p.english + p.other * 3} questions in {p.minutes} minutes: {p.english} Use of English, {p.other} in each subject</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      <fieldset className="hub__topics exam__gap">
+        <legend>2. Your three subjects</legend>
+        <p className="topic__meta exam__note">Use of English is always included. Not sure which three? <Link to="/path">My path</Link> shows the ones for each course.</p>
+        <div className="picks">
+          {data.subjects.map((name) => (
+            <label key={name} className="pick"><input type="checkbox" checked={subjects.includes(name)} disabled={left === 0 && !subjects.includes(name)} onChange={() => toggle(name)} /><span>{name}</span></label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="hub__actions">
+        <button type="submit" className="btn btn--primary" disabled={busy || left > 0}><span className="btn__label">Start the paper</span><Icon name="i-arrow-right" /></button>
+        <p className="hub__hint">{left > 0 ? `Choose ${count(left, 'more subject')}.` : 'The clock starts at once and keeps running if you leave. You see your answers when you finish.'}</p>
+      </div>
+    </form>
+  );
+}
 
-  if (!data.open) return <div className="qcard"><h2>JAMB practice opens in SS 3</h2><p className="quiz__sub">Until then, quizzes across a whole subject are the best way to get ready.</p><div className="results__actions exam__gap"><Link className="btn btn--primary" to="/quiz"><span className="btn__label">Go to quizzes</span></Link></div></div>;
+function WaecForm({ data, busy, onStart }: { data: ExamOverview; busy: boolean; onStart: (order: Order) => void }) {
+  const [search] = useSearchParams();
+  const [subject, setSubject] = useState(() => data.waec.subjects.find((s) => s === search.get('subject')) ?? null);
+  return (
+    <form className="qcard" aria-label="New paper" onSubmit={(e: FormEvent) => { e.preventDefault(); if (subject) onStart({ kind: 'waec', subjects: [subject] }); }}>
+      <fieldset className="hub__topics">
+        <legend>Choose a subject</legend>
+        <p className="topic__meta exam__note">{data.waec.questions} questions in {data.waec.minutes} minutes, from SS 1 to SS 3.</p>
+        <div className="picks">
+          {data.waec.subjects.map((name) => <label key={name} className="pick"><input type="radio" name="subject" checked={subject === name} onChange={() => setSubject(name)} /><span>{name}</span></label>)}
+        </div>
+      </fieldset>
+      <div className="hub__actions">
+        <button type="submit" className="btn btn--primary" disabled={busy || !subject}><span className="btn__label">Start the paper</span><Icon name="i-arrow-right" /></button>
+        <p className="hub__hint">{subject ? 'The clock starts at once and keeps running if you leave. You see your answers when you finish.' : 'Choose one subject.'} WAEC also has theory and practical papers. Practise those with your teacher.</p>
+      </div>
+    </form>
+  );
+}
+
+function PathStart({ data, busy, onStart }: { data: ExamOverview; busy: boolean; onStart: (order: Order) => void }) {
+  return (
+    <div className="qcard">
+      <h2>{data.path.questions} questions in {data.path.minutes} minutes</h2>
+      <p className="quiz__sub exam__gap">There are three parts, one for Science, one for Arts and one for Commercial, all from your JSS subjects. Answer every question on your own, even when you are not sure. A true picture helps you most, and you can take it again.</p>
+      <div className="hub__actions">
+        <button type="button" className="btn btn--primary" disabled={busy} onClick={() => onStart({ kind: 'path' })}><span className="btn__label">Start the Path Finder</span><Icon name="i-arrow-right" /></button>
+        <p className="hub__hint">The clock starts at once and keeps running if you leave.</p>
+      </div>
+    </div>
+  );
+}
+
+function Start({ mode, data, busy, onStart, onResume, onOpen }: { mode: Mode; data: ExamOverview; busy: boolean; onStart: (order: Order) => void; onResume: () => void; onOpen: (id: string) => void }) {
+  const history = data.history.filter((p) => PAGES[mode].kinds.includes(p.kind));
+  if (!(mode === 'path' ? data.path.open : data.open) && !data.current && history.length === 0) return <div className="qcard"><h2>{PAGES[mode].title} opens in {mode === 'path' ? 'JSS 3' : 'SS 3'}</h2><p className="quiz__sub">Until then, quizzes across a whole subject are the best way to get ready.</p><div className="results__actions exam__gap"><Link className="btn btn--primary" to="/quiz"><span className="btn__label">Go to quizzes</span></Link></div></div>;
   return (
     <>
       {data.current && (
@@ -36,48 +114,17 @@ function Start({ data, busy, onStart, onResume, onOpen }: { data: ExamOverview; 
           <button type="button" className="btn btn--primary" disabled={busy} onClick={onResume}><span className="btn__label">Go back to it</span><Icon name="i-arrow-right" /></button>
         </section>
       )}
-      {!data.current && (
-        <form className="qcard" aria-label="New paper" onSubmit={(e: FormEvent) => { e.preventDefault(); if (left === 0) onStart(kind, subjects); }}>
-          <fieldset className="hub__topics">
-            <legend>1. Paper</legend>
-            <div className="topics topics--wide">
-              {(['short', 'full'] as const).map((k) => {
-                const p = data.papers[k];
-                return (
-                  <label key={k} className="topic">
-                    <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
-                    <span className="topic__body">
-                      <span className="topic__name">{PAPERS[k]}</span>
-                      <span className="topic__meta">{p.english + p.other * 3} questions in {p.minutes} minutes: {p.english} Use of English, {p.other} in each subject</span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-          <fieldset className="hub__topics exam__gap">
-            <legend>2. Your three subjects</legend>
-            <p className="topic__meta exam__note">Use of English is always included. Not sure which three? <Link to="/path">My path</Link> shows the ones for each course.</p>
-            <div className="picks">
-              {data.subjects.map((name) => (
-                <label key={name} className="pick"><input type="checkbox" checked={subjects.includes(name)} disabled={left === 0 && !subjects.includes(name)} onChange={() => toggle(name)} /><span>{name}</span></label>
-              ))}
-            </div>
-          </fieldset>
-          <div className="hub__actions">
-            <button type="submit" className="btn btn--primary" disabled={busy || left > 0}><span className="btn__label">Start the paper</span><Icon name="i-arrow-right" /></button>
-            <p className="hub__hint">{left > 0 ? `Choose ${count(left, 'more subject')}.` : 'The clock starts at once and keeps running if you leave. You see your answers when you finish.'}</p>
-          </div>
-        </form>
+      {!data.current && (mode === 'path' ? data.path.open : data.open) && (
+        mode === 'jamb' ? <JambForm data={data} busy={busy} onStart={onStart} /> : mode === 'waec' ? <WaecForm data={data} busy={busy} onStart={onStart} /> : <PathStart data={data} busy={busy} onStart={onStart} />
       )}
-      {data.history.length > 0 && (
+      {history.length > 0 && (
         <section className="qcard" aria-labelledby="past-title">
           <h2 id="past-title">Papers you have done</h2>
           <ul className="bytopic">
-            {data.history.map((p) => (
+            {history.map((p) => (
               <li key={p.id}>
-                <span>{PAPERS[p.kind]} · {when(p.finishedAt)}<small>{p.subjects.join(', ')}</small></span>
-                <strong>{p.total} of {p.outOf}</strong>
+                <span>{p.kind === 'waec' ? p.subjects[0] : PAPERS[p.kind]} · {when(p.finishedAt)}{p.kind !== 'waec' && <small>{p.subjects.join(', ')}</small>}</span>
+                <strong>{p.grade ? `${p.grade} (${p.total}%)` : `${p.total} of ${p.outOf}`}</strong>
                 <button type="button" className="btn btn--ghost btn--sm" onClick={() => onOpen(p.id)} aria-label={`See the ${PAPERS[p.kind].toLowerCase()} from ${when(p.finishedAt)}`}><span className="btn__label">See it</span></button>
               </li>
             ))}
@@ -100,7 +147,7 @@ function Sitting({ paper, onDone, onLost }: { paper: Paper; onDone: (id: string)
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const ended = useRef(false);
   const question = paper.questions[at];
-  const section = paper.sections.findLast((s) => at + 1 >= s.from);
+  const section = paper.sections.findLast((s) => at >= s.from);
   const blank = paper.questions.length - answers.size;
 
   const finish = useCallback(async () => {
@@ -164,7 +211,7 @@ function Sitting({ paper, onDone, onLost }: { paper: Paper; onDone: (id: string)
     <div className="sit">
       <div className="qcard sit__bar">
         <div className="picks" role="group" aria-label="Subjects">
-          {paper.sections.map((s) => <button key={s.subject} type="button" className="btn btn--ghost btn--sm" aria-pressed={s === section} onClick={() => setAt(s.from - 1)}><span className="btn__label">{s.subject}</span></button>)}
+          {paper.sections.map((s) => <button key={s.subject} type="button" className="btn btn--ghost btn--sm" aria-pressed={s === section} onClick={() => setAt(s.from)}><span className="btn__label">{s.subject}</span></button>)}
         </div>
         <p className={`sit__clock${left < 300 ? ' sit__clock--low' : ''}`} role="timer" aria-label="Time left"><Icon name="i-clock" />{clock(left)}</p>
       </div>
@@ -207,6 +254,9 @@ function Sitting({ paper, onDone, onLost }: { paper: Paper; onDone: (id: string)
 }
 
 function Review({ review, onBack }: { review: ExamReview; onBack: () => void }) {
+  const path = review.kind === 'path';
+  const best = [...review.result.subjects].sort((a, b) => b.score - a.score);
+  const tied = best.filter((s) => s.score === best[0]?.score);
   const { result } = review;
   const title = useRef<HTMLHeadingElement>(null);
   const [only, setOnly] = useState(true);
@@ -216,13 +266,13 @@ function Review({ review, onBack }: { review: ExamReview; onBack: () => void }) 
   return (
     <section className="results" aria-labelledby="results-title">
       <div className="qcard score">
-        <div><p className="score__topic">{PAPERS[review.kind]}, practice estimate</p><h2 id="results-title" tabIndex={-1} ref={title}>You scored {result.total} of {result.outOf}</h2><p className="topic__meta">{result.correct} of {result.questions} right, {result.answered} answered, in {count(result.minutes, 'minute')}</p></div>
-        <p className="score__big" aria-hidden="true"><span>{result.total}</span><small>/{result.outOf}</small></p>
+        <div><p className="score__topic">{review.kind === 'waec' ? `${result.subjects[0]?.subject ?? ''}, practice estimate` : path ? 'Path Finder' : `${PAPERS[review.kind]}, practice estimate`}</p><h2 id="results-title" tabIndex={-1} ref={title}>{path ? (tied.length === 1 ? `Your strongest part today is ${tied[0]?.subject ?? ''}` : `${tied.map((s) => s.subject).join(' and ')} are level`) : review.grade ? `That is about a ${review.grade}` : `You scored ${result.total} of ${result.outOf}`}</h2><p className="topic__meta">{result.correct} of {result.questions} right, {result.answered} answered, in {count(result.minutes, 'minute')}</p></div>
+        <p className="score__big" aria-hidden="true"><span>{path ? (best[0]?.score ?? 0) : result.total}</span><small>/{path ? 100 : result.outOf}</small></p>
       </div>
-      <div className="qcard" aria-labelledby="by-title">
-        <h2 id="by-title">Each subject, out of 100</h2>
+      {review.kind !== 'waec' && <div className="qcard" aria-labelledby="by-title">
+        <h2 id="by-title">{path ? 'Each stream, out of 100' : 'Each subject, out of 100'}</h2>
         <ul className="bytopic">{result.subjects.map((s) => <li key={s.subject}><span>{s.subject}<small>{s.correct} of {s.count} right</small></span><span className="meter" aria-hidden="true"><span style={{ width: `${s.score}%` }} /></span><strong>{s.score}</strong></li>)}</ul>
-      </div>
+      </div>}
       {result.revise.length > 0 && (
         <div className="qcard" aria-labelledby="revise-title">
           <h2 id="revise-title">Study these next</h2>
@@ -252,16 +302,21 @@ function Review({ review, onBack }: { review: ExamReview; onBack: () => void }) 
           })}
         </div>
       </div>
-      <div className="results__actions"><button type="button" className="btn btn--primary" onClick={onBack}><span className="btn__label">Back to JAMB practice</span></button></div>
+      <div className="results__actions">
+        {path && <Link className="btn btn--primary" to="/path"><span className="btn__label">See what it means for my path</span></Link>}
+        {review.kind === 'waec' && <Link className="btn btn--primary" to="/exam-year"><span className="btn__label">See my exam year</span></Link>}
+        <button type="button" className={`btn ${path || review.kind === 'waec' ? 'btn--secondary' : 'btn--primary'}`} onClick={onBack}><span className="btn__label">Back to {path ? 'the Path Finder' : review.kind === 'waec' ? 'WAEC practice' : 'JAMB practice'}</span></button>
+      </div>
     </section>
   );
 }
 
 type View = { at: 'loading' } | { at: 'error'; message: string } | { at: 'start'; data: ExamOverview } | { at: 'sit'; paper: Paper } | { at: 'review'; review: ExamReview };
 
-/** JAMB practice for SS 3: Use of English and three subjects, against the clock. */
-export function Exam() {
-  useTitle('JAMB practice');
+/** Timed papers: JAMB and WAEC practice in SS 3, and the Path Finder in JSS 3. */
+export function Exam({ mode }: { mode: Mode }) {
+  const page = PAGES[mode];
+  useTitle(page.title);
   const toast = useToast();
   const [view, setView] = useState<View>({ at: 'loading' });
   const [busy, setBusy] = useState(false);
@@ -287,15 +342,15 @@ export function Exam() {
     <PageStyles sheets={[mathCss, quizCss, examCss]}>
       <Main className="quiz" labelledBy="exam-title">
         <div className="quiz__head">
-          <div className="quiz__title"><h1 id="exam-title" tabIndex={-1}>JAMB practice</h1></div>
-          <p className="quiz__sub">Use of English and three subjects, timed like the real thing. These are practice questions from your syllabus, not past JAMB questions, and the score is an estimate.</p>
+          <div className="quiz__title"><h1 id="exam-title" tabIndex={-1}>{page.title}</h1></div>
+          <p className="quiz__sub">{page.sub}</p>
         </div>
-        {view.at === 'loading' && <div className="loading" aria-busy="true"><div className="skeleton" /><span className="sr-only">Loading JAMB practice</span></div>}
+        {view.at === 'loading' && <div className="loading" aria-busy="true"><div className="skeleton" /><span className="sr-only">Loading {page.title}</span></div>}
         {view.at === 'error' && <div className="notice" role="alert"><Icon name="i-alert" /><p>{view.message}</p><button type="button" className="btn btn--secondary btn--sm" onClick={() => void home()}>Try again</button></div>}
         {view.at === 'start' && (
           <Start
-            data={view.data} busy={busy}
-            onStart={(kind, subjects) => void show(async () => ({ at: 'sit', paper: (await api<{ paper: Paper }>('POST', '/exams', { kind, subjects })).paper }))}
+            mode={mode} data={view.data} busy={busy}
+            onStart={(order) => void show(async () => ({ at: 'sit', paper: (await api<{ paper: Paper }>('POST', '/exams', order)).paper }))}
             onResume={() => void show(async () => {
               const { paper } = await api<{ paper: Paper | null }>('GET', '/exams/current');
               return paper ? { at: 'sit', paper } : { at: 'start', data: await api<ExamOverview>('GET', '/exams') };

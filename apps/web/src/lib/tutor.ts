@@ -14,12 +14,14 @@ export interface Approach { kind: ApproachKind; label: string }
 export interface FollowUp { label: string; prompt: string }
 export interface MistakeRef { quizId: string; position: number }
 
-export type TutorEvent = { type: 'start'; approach: Approach } | { type: 'block'; block: Block } | { type: 'followups'; items: FollowUp[] } | { type: 'done' };
+export type TutorEvent = { type: 'start'; approach: Approach } | { type: 'block'; block: Block } | { type: 'followups'; items: FollowUp[] } | { type: 'done'; answer: string | null };
 
 export interface UserMessage { id: string; role: 'user'; text: string; mistake?: MistakeRef;
   /** The photo sent with it, or null when there was one but it is gone: photos are not kept when the page is reloaded. */
   photo?: Photo | null }
-export interface TutorMessage { id: string; role: 'tutor'; approach: Approach | null; blocks: Block[]; followUps: FollowUp[]; state: 'streaming' | 'done' | 'stopped' | 'error'; errorMessage: string }
+export interface TutorMessage { id: string; role: 'tutor'; approach: Approach | null; blocks: Block[]; followUps: FollowUp[]; state: 'streaming' | 'done' | 'stopped' | 'error'; errorMessage: string;
+  /** Names the saved answer on the server, so it can be reported. */
+  answer?: string }
 export type ChatMessage = UserMessage | TutorMessage;
 
 export const MAX_MESSAGE = 2000;
@@ -70,6 +72,8 @@ function parseApproach(raw: unknown): Approach {
   return { kind: APPROACH_KINDS.find((k) => k === r['kind']) ?? 'standard', label: str(r['label'], 60) };
 }
 
+const parseAnswerId = (raw: unknown): string | null => (typeof raw === 'string' && /^\d{1,18}$/.test(raw) ? raw : null);
+
 const parseFollowUps = (raw: unknown): FollowUp[] =>
   list(raw, 6).map((item) => {
     const r = rec(item);
@@ -94,7 +98,7 @@ export function parseEvent(raw: unknown): TutorEvent {
     case 'followups':
       return { type: 'followups', items: parseFollowUps(r['items']) };
     case 'done':
-      return { type: 'done' };
+      return { type: 'done', answer: parseAnswerId(r['answer']) };
     case 'error':
       throw failure(typeof r['code'] === 'string' ? r['code'] : 'server');
     default:
@@ -175,7 +179,8 @@ export function parseStored(raw: string | null, userId: string): { conversationI
       const id = str(m['id'], 64);
       if (m['role'] === 'user') return { id, role: 'user', text: str(m['text'], MAX_MESSAGE), ...(m['photo'] === null ? { photo: null } : {}) };
       const state = m['state'] === 'error' || m['state'] === 'done' ? m['state'] : 'stopped';
-      return { id, role: 'tutor', approach: m['approach'] ? parseApproach(m['approach']) : null, blocks: list(m['blocks'], 40).map(parseBlock), followUps: parseFollowUps(m['followUps'] ?? []), state, errorMessage: typeof m['errorMessage'] === 'string' ? m['errorMessage'].slice(0, 300) : '' };
+      const answer = parseAnswerId(m['answer']);
+      return { id, role: 'tutor', ...(answer ? { answer } : {}), approach: m['approach'] ? parseApproach(m['approach']) : null, blocks: list(m['blocks'], 40).map(parseBlock), followUps: parseFollowUps(m['followUps'] ?? []), state, errorMessage: typeof m['errorMessage'] === 'string' ? m['errorMessage'].slice(0, 300) : '' };
     });
     return { conversationId: String(r['conversationId']), messages };
   } catch {

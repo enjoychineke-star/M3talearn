@@ -25,7 +25,7 @@
 /* ---------- Form fields ---------- */
 .field { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .field label, .field legend { font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 0; }
-.field input[type="text"], .field select, .field textarea {
+.field input[type="text"], .field input[type="date"], .field select, .field textarea {
   width: 100%; min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: rgb(var(--inset-rgb) / 0.8);
   color: var(--text); font: inherit; font-size: 15.5px;
 }

@@ -100,6 +100,9 @@ describe('payments', () => {
       assert.equal(res.status, 402, url);
       assert.equal((res.body['error'] as Body)['code'], 'plan_required');
     }
+    // Neither is someone who asks for help.
+    const cry = await client.post('/api/tutor/messages', { conversationId: 'a'.repeat(32), message: 'I want to kill myself' });
+    assert.equal(cry.status, 200);
     // Their own work and results are never locked away.
     for (const url of [`/api/notes/${String(note.body['id'])}`, '/api/notes', '/api/dashboard/overview', '/api/analytics', '/api/guidance', '/api/flashcards/decks', '/api/classes', '/api/assignments']) assert.equal((await client.get(url)).status, 200, url);
     assert.equal((await client.put(`/api/notes/${String(note.body['id'])}`, { title: 'Osmosis', body: 'Still mine.' })).status, 200);

@@ -32,14 +32,14 @@ export default String.raw`
 3 | Where is the topic sentence most often found in a paragraph? | At the beginning | In the footnote | In the title | After the last line | Writers often state the main idea first and then explain it.
 # english.jss2.formal-letter-writing
 1 | You are writing to your principal. Which ending is right? | Yours faithfully, | Your friend, | Lots of love, | See you soon, | A formal letter that begins "Dear Sir" or "Dear Madam" ends with "Yours faithfully".
-2 | Which sentence suits a letter to the principal? | I wish to apply for permission to be absent. | Hey, I won't be around tomorrow. | Guess what happened yesterday! | Can't wait to see you! | Formal letters use polite, complete sentences.
+2 | Which sentence suits a letter to the principal? | I wish to apply for permission to be absent. | Hey, I won't be around tomorrow, so don't worry. | Guess what happened yesterday! | Can't wait to see you! | Formal letters use polite, complete sentences.
 2 | How many addresses does a formal letter have? | Two | One | Three | None | It has the writer's address and that of the person receiving it.
 2 | Where does the heading of a formal letter go? | Just after the greeting | At the very top, above the address | After the signature | On the envelope only | It comes below "Dear Sir" and tells what the letter is about.
 # english.jss2.expository-and-argumentative-essays
-2 | Which topic needs an argumentative essay? | School uniforms should be abolished | How to make jollof rice | A day I will never forget | My best friend | It gives an opinion that you can support or oppose.
+2 | Which topic needs an argumentative essay? | School uniforms should be abolished | How to make jollof rice for ten people | A day I will never forget | My best friend | It gives an opinion that you can support or oppose.
 2 | Which topic needs an expository essay? | How malaria is spread | The night the lights went out | Boys are better than girls | My grandmother's face | It asks you to explain facts.
-2 | Which sentence gives evidence for "Students should sleep early"? | Doctors advise eight to ten hours of sleep for teenagers. | I just think so. | Everybody knows it. | Sleeping is nice. | Evidence is a fact or expert advice, not only a feeling.
-3 | Which phrase would introduce an opposing view? | Some people may argue that | In addition, | For example, | In conclusion, | It brings in what the other side says, so that you can answer it.
+2 | Which sentence gives evidence for "Students should sleep early"? | Doctors advise eight to ten hours of sleep for teenagers. | I just think that sleeping early is a good idea. | Everybody in my street knows that it is true. | Sleeping is nice. | Evidence is a fact or expert advice, not only a feeling.
+3 | Which phrase would introduce an opposing view? | Some people may argue that | In the same way, it is clear | To sum up everything, | In conclusion, | It brings in what the other side says, so that you can answer it.
 # english.jss2.stress-and-intonation
 1 | How many syllables are in "banana"? | 3 | 2 | 6 | 1 | ba-na-na has three beats.
 2 | Which syllable is stressed in "teacher"? | The first | The second | Both equally | Neither | We say TEAcher.
@@ -63,7 +63,7 @@ export default String.raw`
 # english.jss3.sentence-transformation
 2 | Add a question tag: "You are coming, ____?" | aren't you | are you | isn't it | don't you | A positive statement takes a negative tag with the same verb.
 2 | Add a question tag: "She doesn't eat fish, ____?" | does she | doesn't she | isn't it | is she | A negative statement takes a positive tag.
-2 | Which of these is a compound sentence? | Ade cooked and Bisi washed the plates. | Ade cooked rice and beans. | When Ade cooked, Bisi slept. | Ade cooked. | Two main clauses are joined by "and".
+2 | Which of these is a compound sentence? | Ade cooked and Bisi washed the plates. | Ade cooked rice, beans and yam for Bisi. | When Ade cooked, Bisi slept. | Ade cooked. | Two main clauses are joined by "and".
 3 | Join with "too … to": "The box is very heavy. I cannot lift it." | The box is too heavy for me to lift. | The box is too heavy that I cannot lift. | The box is so heavy to lift it. | The box is too heavy to lift it by me. | "Too heavy for me to lift" needs no "it" at the end.
 # english.jss3.concord
 2 | Complete the sentence: "Neither the teacher nor the students ____ present." | were | was | is | has been | By the rule of proximity the verb agrees with the nearer subject, "students".
@@ -74,22 +74,22 @@ export default String.raw`
 2 | A student copies whole sentences from the passage into a summary. What is this mistake called? | Lifting | Scanning | Skimming | Editing | You should use your own words.
 2 | Shorten: "Oranges, mangoes, bananas and pawpaws are sold there." | Fruits are sold there. | Oranges and others are sold there. | Things are sold there. | Oranges, mangoes, bananas and pawpaws. | One general word, "fruits", replaces the whole list.
 2 | You are asked for three reasons "in three sentences". How should you answer? | One reason in each sentence | All the reasons in one sentence | Two reasons only | A full page | Put one clear point in each sentence, and give the number asked for.
-2 | Which opening is an unnecessary preamble? | "According to the passage which I have just read, the reasons are…" | "Farmers left because the soil was poor." | "The river dried up." | "Prices rose sharply." | A summary should go straight to the point.
+2 | Which opening is an unnecessary preamble? | "According to the passage which I have just read, the reasons are…" | "Farmers left the village because the soil was poor and no rain came." | "The river dried up." | "Prices rose sharply." | A summary should go straight to the point.
 # english.jss3.comprehension-and-inference
 2 | Read: "Tears rolled down Hauwa's face as she read her result." What is the best inference from this alone? | The result affected her strongly | She failed every subject | She does not like reading | She was cutting onions | Tears may be of joy or sadness, so we can be sure only that she was deeply moved.
 2 | Read: "Our so-called leaders promise roads every year. We are still waiting." What is the writer's tone? | Critical | Joyful | Grateful | Fearful | "So-called" and "still waiting" show disappointment and blame.
 2 | Read: "The old bridge was feeble, so lorries avoided it." Which word can replace "feeble"? | weak | strong | wide | new | Lorries avoided it because it could not bear them: it was weak.
 3 | Which question needs inference and not just finding a stated fact? | Why might the boy have lied? | What was the boy's name? | On which day did he travel? | How many brothers had he? | The answer must be worked out from clues.
 # english.jss3.reports-and-speeches
-2 | Which sentence best begins a speech at school? | Good morning, Principal, teachers and fellow students. | Yours faithfully, | Dear Sir, | Once upon a time, | A speech opens by greeting the audience.
-2 | Which sentence suits a report of an accident? | The two cars collided at 8 a.m. on Monday. | I think the driver is wicked. | It was the saddest thing ever! | Maybe a car hit something. | A report gives clear facts, with time and place, not feelings.
+2 | Which sentence best begins a speech at school? | Good morning, Principal, teachers and fellow students. | Yours faithfully, the Senior Prefect of the school. | Once upon a time, there lived a clever tortoise. | Dear Sir, | A speech opens by greeting the audience.
+2 | Which sentence suits a report of an accident? | The two cars collided at 8 a.m. on Monday. | I think the driver of the red car is a wicked man. | It was the saddest thing ever! | Maybe a car hit something. | A report gives clear facts, with time and place, not feelings.
 2 | Who can give an eyewitness report? | Someone who saw the event | Someone who read about it | A person who was asleep | The person who prints the paper | An eyewitness was there and saw it happen.
 2 | How should a speech end? | By thanking the audience | With the speaker's address | With a list of books | With a signature | A closing word of thanks is polite and shows that you have finished.
 # english.jss3.debate-and-article-writing
 2 | You support the motion "Boarding school is better than day school". What are you? | A proposer | An opposer | The chairperson | The timekeeper | The proposer speaks for the motion.
-2 | What does an article for a school magazine need? | A title and the writer's name | Two addresses | "Dear Sir" | "Yours faithfully" | An article has a heading and a byline, not letter features.
-2 | Which is the best way to answer your opponent in a debate? | Show politely why the point is weak | Insult the speaker | Shout louder | Ignore the topic | Good debaters attack the argument, not the person.
-2 | Which phrase would you use to begin a debate? | Mr Chairman, panel of judges, co-debaters | Dear Ada, | To whom it may concern, | Once upon a time, | A debater first greets the chairman, the judges and the audience.
+2 | What does an article for a school magazine need? | A title and the writer's name | Two addresses and a full date | "Dear Sir" | "Yours faithfully" | An article has a heading and a byline, not letter features.
+2 | Which is the best way to answer your opponent in a debate? | Show politely why the point is weak | Talk louder than the other speaker | Say that the speaker is foolish | Ignore the topic | Good debaters attack the argument, not the person.
+2 | Which phrase would you use to begin a debate? | Mr Chairman, panel of judges, co-debaters | Dear Ada, how are you and your family? | To whom it may concern, | Once upon a time, | A debater first greets the chairman, the judges and the audience.
 # english.jss3.lexis-and-structure
 2 | Complete the sentence: "She ____ a mistake in the test." | made | did | performed | created | The usual pair of words (collocation) is "make a mistake".
 2 | Complete the sentence: "If I ____ rich, I would build a school." | were | am | will be | have been | An imagined condition takes "were" with "would".
@@ -113,7 +113,7 @@ export default String.raw`
 # physics.jss2.simple-machines
 1 | Which of these is a lever? | A bottle opener | A ramp | A screw | A knife blade | It turns about a fixed point to lift the cover.
 2 | A machine lifts a load of 200 N with an effort of 50 N. What is its mechanical advantage? | 4 | 150 | 250 | 0.25 | Mechanical advantage = load ÷ effort = 200 ÷ 50 = 4.
-2 | On a see-saw, where is the fulcrum? | At the point where the plank rests and turns | At the heavier child | At the lighter child | At both ends | The fulcrum is the fixed point about which a lever turns.
+2 | On a see-saw, where is the fulcrum? | At the point where the plank rests and turns | At the end where the heavier child sits | At the end where the lighter child sits | At both ends | The fulcrum is the fixed point about which a lever turns.
 2 | Why is a drum rolled up a plank into a lorry instead of being lifted? | It needs a smaller force | It makes the drum lighter | It shortens the distance moved | It removes gravity | An inclined plane lets you use a smaller force over a longer distance.
 # physics.jss2.work-energy-and-power
 2 | A boy pushes hard against a wall that does not move. How much work does he do on the wall? | None | A lot | Half of his weight | It depends on the wall's colour | Work = force × distance, and the distance is zero.
@@ -124,7 +124,7 @@ export default String.raw`
 2 | Why do the straps of a school bag hurt less when they are wide? | The force is spread over a larger area | The bag becomes lighter | Wide straps are softer to look at | Gravity is reduced | A larger area gives a smaller pressure.
 2 | A force of 60 N acts on an area of 3 m². What is the pressure? | 20 Pa | 180 Pa | 63 Pa | 57 Pa | Pressure = force ÷ area = 60 ÷ 3 = 20 Pa.
 2 | Which shoe is most likely to sink into soft ground? | One with a thin, pointed heel | A flat slipper | A wide boot | A football boot with a broad sole | A small area gives a large pressure.
-3 | Why does a dam wall have to be thicker at the bottom? | Water pressure increases with depth | The water is colder there | There is less water there | Air pushes up from below | The deeper the water, the greater the pressure on the wall.
+3 | Why does a dam wall have to be thicker at the bottom? | Water pressure increases with depth | The water is much colder and heavier at the top | There is less water there | Air pushes up from below | The deeper the water, the greater the pressure on the wall.
 # physics.jss2.heat-transfer
 2 | How does heat from the sun reach the earth? | Radiation | Conduction | Convection | Evaporation | There is no material in space, and only radiation can cross it.
 2 | One end of an iron rod is in a fire and the other end becomes hot. How did the heat travel? | Conduction | Convection | Radiation | Reflection | Heat passes through a solid from particle to particle.
@@ -134,24 +134,24 @@ export default String.raw`
 2 | A ray of light strikes a plane mirror at an angle of incidence of 35°. What is the angle of reflection? | 35° | 55° | 70° | 145° | The angle of reflection is equal to the angle of incidence.
 2 | You stand 2 m in front of a plane mirror. How far are you from your image? | 4 m | 2 m | 1 m | 8 m | The image is as far behind the mirror as you are in front: 2 + 2 = 4 m.
 2 | You raise your right hand in front of a plane mirror. Which hand does your image seem to raise? | The left | The right | Both | Neither | The image in a plane mirror is turned round sideways.
-2 | Why can you see your face in a mirror but not in a wall? | The mirror's smooth surface reflects light regularly | The wall makes its own light | The wall does not reflect any light | The mirror is colder | A rough wall scatters light in all directions.
+2 | Why can you see your face in a mirror but not in a wall? | The mirror's smooth surface reflects light regularly | The wall takes in all the light and makes its own colours | The wall does not reflect any light | The mirror is colder | A rough wall scatters light in all directions.
 # physics.jss2.sound
-2 | You see lightning before you hear the thunder. Why? | Light travels faster than sound | Thunder happens later | Sound is louder | Ears work slowly | They happen together, but the light reaches you first.
-2 | Why can sound not travel through empty space? | There are no particles to vibrate | It is too cold | It is too dark | Space is too small | Sound needs a material to pass through.
+2 | You see lightning before you hear the thunder. Why? | Light travels faster than sound | Thunder happens some seconds later | Sound is louder | Ears work slowly | They happen together, but the light reaches you first.
+2 | Why can sound not travel through empty space? | There are no particles to vibrate | It is far too cold there | There is no light to carry it | Space is too small | Sound needs a material to pass through.
 2 | Which of these has the highest pitch? | A whistle | A big drum | Thunder | A lorry engine | Fast vibrations give a high pitch.
 3 | Someone claps and hears the echo from a cliff 2 s later. Sound travels at 340 m/s. How far away is the cliff? | 340 m | 680 m | 170 m | 1360 m | The sound goes there and back, 340 × 2 = 680 m, so the cliff is 680 ÷ 2 = 340 m away.
 # physics.jss2.static-electricity
-2 | You rub a plastic comb on dry hair and it picks up bits of paper. Why? | It has become electrically charged | It has become a magnet | It is hot | It is sticky | Rubbing moves electrons and leaves a charge.
+2 | You rub a plastic comb on dry hair and it picks up bits of paper. Why? | It has become electrically charged | The heat has turned it into a magnet | It is hot | It is sticky | Rubbing moves electrons and leaves a charge.
 2 | Two balloons rubbed with the same cloth are hung side by side. What happens? | They push each other away | They pull together | Nothing | They burst | They get the same kind of charge, and like charges repel.
 2 | Why do tall buildings have lightning conductors? | To carry the charge safely to the ground | To attract rain | To hold the roof | To give electricity to the house | The metal rod gives the lightning an easy path to the earth.
 3 | An object loses electrons. What charge does it have? | Positive | Negative | No charge | Both charges equally | Electrons are negative, so losing them leaves the object positive.
 # physics.jss2.simple-electric-circuits
 2 | One of two bulbs connected in series burns out. What happens to the other? | It goes off | It gets brighter | It stays the same | It changes colour | The circuit is broken, so no current flows.
-2 | Why are the lamps in a house connected in parallel? | Each can be switched on or off separately | They use no electricity | They need no wires | They become heavier | Each lamp has its own path for the current.
+2 | Why are the lamps in a house connected in parallel? | Each can be switched on or off separately | They all use the same switch and less wire | They need no wires | They become heavier | Each lamp has its own path for the current.
 1 | What must a circuit be for a bulb to light? | Complete, with no gap | Open | Very short | Made of plastic | Current flows only round a closed path.
 2 | Three cells of 1.5 V are joined in series. What is the total voltage? | 4.5 V | 1.5 V | 3.0 V | 0.5 V | Voltages in series are added: 3 × 1.5 = 4.5 V.
 # physics.jss3.refraction-and-lenses
-2 | A straight stick looks bent when it stands partly in water. Why? | Light bends as it leaves the water | The water bends the stick | The stick is soft | Water reflects no light | This is refraction: light changes direction when it passes between materials.
+2 | A straight stick looks bent when it stands partly in water. Why? | Light bends as it leaves the water | The water pushes the lower part of the stick | The stick is soft | Water reflects no light | This is refraction: light changes direction when it passes between materials.
 2 | Which lens is used as a magnifying glass? | Convex | Concave | Plane | Any flat glass | A convex lens is thicker in the middle and can make things look bigger.
 2 | White light passes through a glass prism. What do you see? | A band of colours | Only white light | Darkness | Two white rays | The colours bend by different amounts and spread out. This is dispersion.
 2 | A short-sighted person cannot see distant things clearly. Which lens helps? | Concave | Convex | A prism | A plane mirror | A concave lens spreads the light a little, so that the image falls on the retina.
@@ -162,7 +162,7 @@ export default String.raw`
 3 | The voltage across a resistor is doubled. What happens to the current? | It doubles | It halves | It stays the same | It becomes zero | Current is proportional to voltage if the resistance does not change.
 # physics.jss3.electromagnetism
 2 | How can you make an electromagnet stronger? | Use more turns of wire | Use fewer turns of wire | Reduce the current | Use a wooden core | More turns, more current or an iron core gives a stronger field.
-2 | Why is an electromagnet used to lift scrap iron? | It can be switched off to drop the load | It is always magnetic | It needs no electricity | It attracts all materials | Its magnetism disappears when the current stops.
+2 | Why is an electromagnet used to lift scrap iron? | It can be switched off to drop the load | It stays magnetic even when there is no current | It needs no electricity | It attracts all materials | Its magnetism disappears when the current stops.
 2 | Which device changes electrical energy into movement? | An electric motor | A generator | A battery | A solar panel | A generator does the opposite.
 # physics.jss3.speed-velocity-and-acceleration
 2 | A car travels 150 km in 3 hours. What is its average speed? | 50 km/h | 450 km/h | 153 km/h | 45 km/h | Speed = distance ÷ time = 150 ÷ 3 = 50 km/h.
@@ -175,18 +175,18 @@ export default String.raw`
 2 | Which particle has a negative charge? | The electron | The proton | The neutron | The nucleus | Protons are positive and neutrons have no charge.
 # physics.jss3.sources-and-uses-of-energy
 1 | Which of these is a renewable source of energy? | Wind | Coal | Petrol | Natural gas | Wind does not run out. The others are fossil fuels.
-2 | What energy change takes place at Kainji Dam? | Energy of moving water to electrical energy | Light to sound | Electrical to chemical | Heat to light | Falling water turns the turbines, which drive generators.
+2 | What energy change takes place at Kainji Dam? | Energy of moving water to electrical energy | Electrical energy to energy of moving water | Heat from burning coal to electrical energy | Heat to light | Falling water turns the turbines, which drive generators.
 2 | What can be used to make biogas? | Animal dung | Sand | Iron filings | Salt water | Bacteria break down dung and plant waste without air and give off gas.
 2 | Which is an advantage of solar panels in a village? | They need no fuel | They work best at night | They make smoke | They need a river | Sunlight is free and makes no smoke.
 # chemistry.jss2.acids-bases-and-indicators
 2 | Which of these will turn blue litmus paper red? | Lime juice | Soap solution | Pure water | Wood ash in water | Lime juice is an acid. Soap and wood ash are alkaline.
 2 | A solution has a pH of 9. What is it? | Alkaline | Acidic | Neutral | Pure water | Above 7 is alkaline, below 7 is acidic.
 2 | What is formed when an acid neutralises a base? | A salt and water | Only a gas | A stronger acid | A metal | Acid + base gives salt + water.
-3 | A bee sting is acidic. Which would best reduce the pain? | A weak base such as baking soda | Lemon juice | Vinegar | Common salt | A weak base neutralises the acid.
+3 | A bee sting is acidic. Which would best reduce the pain? | A weak base such as baking soda | An acid such as lemon juice | An acid such as vinegar | Common salt | A weak base neutralises the acid.
 # chemistry.jss2.physical-and-chemical-changes
 2 | Which of these is a chemical change? | Burning paper | Melting ice | Breaking a glass | Dissolving sugar | New substances, ash and gases, are formed and cannot be turned back into paper.
 2 | Which of these is a physical change? | Boiling water | Rusting of iron | Frying an egg | Souring of milk | The steam can be cooled back to water, so no new substance is made.
-2 | Which sign suggests that a chemical change has taken place? | A gas is given off when two liquids are mixed | The substance is cut into pieces | A solid melts | A liquid changes its shape | Gas, heat or a change of colour on mixing often shows that a new substance has formed.
+2 | Which sign suggests that a chemical change has taken place? | A gas is given off when two liquids are mixed | A solid is cut into many very small pieces | A solid melts | A liquid changes its shape | Gas, heat or a change of colour on mixing often shows that a new substance has formed.
 # chemistry.jss2.atoms-symbols-and-formulae
 1 | What is the symbol for sodium? | Na | So | S | N | It comes from the Latin name, natrium.
 2 | How many atoms are there altogether in one molecule of $H_{2}O$? | 3 | 2 | 1 | 4 | Two atoms of hydrogen and one of oxygen make 3.
@@ -202,7 +202,7 @@ export default String.raw`
 2 | A burning splint is brought near a gas and there is a "pop" sound. Which gas is it? | Hydrogen | Oxygen | Carbon dioxide | Nitrogen | Hydrogen burns with a pop.
 2 | Which of these needs oxygen? | Burning wood | Freezing water | Melting candle wax | Dissolving salt | Burning is a reaction with oxygen.
 # chemistry.jss2.fuels-and-energy
-2 | Why is it dangerous to burn charcoal in a closed room? | It gives off poisonous carbon monoxide | It gives off oxygen | It makes the room too bright | It produces water | Carbon monoxide has no smell and can kill.
+2 | Why is it dangerous to burn charcoal in a closed room? | It gives off poisonous carbon monoxide | It uses up nitrogen and makes the room too cold | It makes the room too bright | It produces water | Carbon monoxide has no smell and can kill.
 1 | Which of these is a fossil fuel? | Petrol | Firewood | Charcoal | Dung | Petrol comes from crude oil, which formed from ancient living things.
 2 | Which cooking fuel makes the least smoke? | Cooking gas | Firewood | Kerosene | Sawdust | Gas burns more cleanly than the others.
 # chemistry.jss3.atomic-structure
@@ -212,22 +212,22 @@ export default String.raw`
 # chemistry.jss3.chemical-reactions-and-equations
 2 | In "carbon + oxygen → carbon dioxide", which are the reactants? | Carbon and oxygen | Carbon dioxide | Oxygen and carbon dioxide | Only carbon | Reactants are the substances you start with.
 3 | Balance: $H_{2} + O_{2}$ → $2H_{2}O$. Which number goes in front of $H_{2}$? | 2 | 1 | 3 | 4 | Two molecules of water have 4 hydrogen atoms, so 2 molecules of hydrogen are needed.
-2 | What does a catalyst do? | It changes the speed of a reaction and is not used up | It is the main product | It stops every reaction | It becomes a gas | It is still there at the end of the reaction.
+2 | What does a catalyst do? | It changes the speed of a reaction and is not used up | It is the main product and is collected at the end | It stops every reaction and turns into a gas | It cools the mixture down | It is still there at the end of the reaction.
 # chemistry.jss3.rusting-and-corrosion
 2 | One nail is kept in dry air and another in damp air. Which rusts? | The one in damp air | The one in dry air | Both equally | Neither | Rusting needs both air (oxygen) and water.
 2 | Which is the best way to protect a bicycle chain from rust? | Oiling it | Painting it | Washing it with salt water | Leaving it in the rain | Oil keeps out air and water, and lets the chain move. Paint would rub off.
 2 | Iron roofing sheets are coated with zinc. What is this called? | Galvanising | Filtration | Neutralisation | Distillation | The zinc keeps air and water away from the iron.
 # chemistry.jss3.carbon-and-its-compounds
 2 | A gas turns lime water milky. Which gas is it? | Carbon dioxide | Oxygen | Hydrogen | Nitrogen | This is the test for carbon dioxide.
-2 | Diamond and graphite are both pure carbon. Why are they so different? | Their atoms are arranged differently | One contains iron | One is a liquid | Diamond has no atoms | Forms of the same element with different arrangements are called allotropes.
+2 | Diamond and graphite are both pure carbon. Why are they so different? | Their atoms are arranged differently | One of them contains some iron | Their atoms have different numbers of protons | Diamond has no atoms | Forms of the same element with different arrangements are called allotropes.
 2 | Methane is made only of hydrogen and carbon. What kind of compound is it? | A hydrocarbon | A carbohydrate | A salt | An acid | Hydrocarbons contain hydrogen and carbon only.
 # chemistry.jss3.solutions-and-solubility
 1 | Salt is dissolved in water. Which is the solvent? | Water | Salt | Both | Neither | The solvent is what does the dissolving. Salt is the solute.
 2 | Which will make sugar dissolve faster in tea? | Stirring hot tea | Using cold tea | Using bigger lumps | Leaving it without stirring | Heat and stirring bring the water and sugar together faster.
 2 | You keep adding salt to water until no more dissolves. What have you made? | A saturated solution | A pure liquid | A compound | A dilute solution | A saturated solution holds as much solute as it can at that temperature.
 # chemistry.jss3.pollution-and-chemicals-in-the-home
-2 | Where should bleach be kept at home? | Locked away from children, in its own bottle | In a soft drink bottle | Beside the cooking oil | On the floor | Bleach is poisonous, and a child may drink from an unmarked bottle.
-2 | Which gases cause acid rain? | Sulphur dioxide and nitrogen oxides | Oxygen and nitrogen | Hydrogen and helium | Argon and neon | They come from burning fuels and dissolve in rain.
+2 | Where should bleach be kept at home? | Locked away from children, in its own bottle | In a soft drink bottle under the sink | Beside the cooking oil, where it is handy | On the floor | Bleach is poisonous, and a child may drink from an unmarked bottle.
+2 | Which gases cause acid rain? | Sulphur dioxide and nitrogen oxides | Oxygen and water vapour | Hydrogen and helium gases | Argon and neon | They come from burning fuels and dissolve in rain.
 2 | What is the main effect of greenhouse gases? | They trap heat and warm the earth | They make the earth colder | They clean the air | They stop rain for ever | Gases such as carbon dioxide hold heat in the air.
 # biology.jss2.reproduction-in-plants
 2 | A bee visits one flower after another. How does it help the plants? | It carries pollen | It waters them | It eats the weeds | It makes seeds in its body | Moving pollen to another flower is pollination.
@@ -241,11 +241,11 @@ export default String.raw`
 2 | Which blood vessel carries blood away from the heart? | An artery | A vein | A capillary bed | The trachea | Arteries take blood away, and veins bring it back.
 2 | You cut your finger and the bleeding soon stops. What helped the blood to clot? | Platelets | Red blood cells | White blood cells | Oxygen | Platelets help the blood to clot.
 2 | A nurse counts 18 heart beats in 15 seconds. What is the pulse in one minute? | 72 | 33 | 270 | 60 | There are four 15-second periods in a minute: 18 × 4 = 72.
-2 | Why does your heart beat faster when you run? | The muscles need more oxygen and food | The blood gets thicker | The heart gets smaller | You breathe less | Faster blood flow brings the muscles what they need.
+2 | Why does your heart beat faster when you run? | The muscles need more oxygen and food | The blood gets thicker as the body warms up | The heart gets smaller | You breathe less | Faster blood flow brings the muscles what they need.
 # biology.jss2.the-respiratory-system
 2 | Which path does air follow when you breathe in? | Nose, trachea, bronchi, alveoli | Nose, bronchi, trachea, alveoli | Trachea, nose, alveoli, bronchi | Nose, alveoli, trachea, bronchi | Air goes down the trachea, into the bronchi and on to the tiny alveoli.
 2 | Why is it better to breathe through the nose than the mouth? | The nose warms and cleans the air | The nose is bigger | The mouth has no opening to the lungs | The nose makes oxygen | Hairs and mucus trap dust and germs.
-3 | What happens to the diaphragm when you breathe in? | It moves down and flattens | It moves up | It disappears | It stops working | This makes more room in the chest, so air is drawn in.
+3 | What happens to the diaphragm when you breathe in? | It moves down and flattens | It moves up and bends inwards | It disappears | It stops working | This makes more room in the chest, so air is drawn in.
 # biology.jss2.excretion
 2 | Which organ makes urine? | The kidney | The bladder | The liver | The skin | The kidneys filter the blood. The bladder only stores the urine.
 2 | On a very hot day you sweat more. What happens to your urine? | There is less of it | There is much more of it | It becomes colourless always | It stops for ever | The body has lost water in sweat, so less is passed out as urine.
@@ -261,36 +261,36 @@ export default String.raw`
 # biology.jss2.food-chains-and-food-webs
 2 | In "grass → goat → lion", which is the producer? | Grass | Goat | Lion | None of them | Green plants make their own food, so every food chain starts with them.
 2 | In "grass → grasshopper → lizard → hawk", all the lizards die. What happens first to the grasshoppers? | They increase | They all die | They become hawks | Nothing | Nothing eats them now, so their number grows.
-2 | What do decomposers such as bacteria and fungi do? | Break down dead things and return minerals to the soil | Hunt other animals | Make food from sunlight | Drink water from the soil | They let minerals be used again by plants.
+2 | What do decomposers such as bacteria and fungi do? | Break down dead things and return minerals to the soil | Hunt other animals and eat them while they are alive | Make their own food from sunlight and water | Drink water from the soil | They let minerals be used again by plants.
 # biology.jss3.heredity-and-variation
 2 | Which of these is inherited? | Blood group | A scar | Knowledge of English | A pierced ear | Blood group comes from the genes of the parents.
 2 | A human body cell has 46 chromosomes. How many are in a sperm cell? | 23 | 46 | 92 | 12 | Sex cells have half the number, so that the child gets 46.
 2 | Two brothers have different heights. What is this called? | Variation | Pollination | Digestion | Excretion | Variation means the differences between members of the same kind.
 3 | Which blood group can be received by a patient of any blood group in an emergency? | O negative | AB positive | A positive | B positive | O negative red cells do not carry A, B or Rhesus markers.
 # biology.jss3.common-diseases-and-prevention
-2 | Which is the best way to prevent malaria? | Sleep under a treated mosquito net | Boil drinking water | Wash your hands | Avoid cold air | Malaria is spread by the bite of the female Anopheles mosquito.
+2 | Which is the best way to prevent malaria? | Sleep under a treated mosquito net | Boil all your drinking water first | Wash your hands | Avoid cold air | Malaria is spread by the bite of the female Anopheles mosquito.
 2 | A family drinks water from a dirty stream. Which disease are they most likely to get? | Cholera | Malaria | Night blindness | Scurvy | Cholera germs are carried in dirty water and food.
 2 | Which of these does NOT spread HIV? | Shaking hands | Sharing blades | Unscreened blood | From an infected mother to her baby | HIV is not passed on by touch.
-2 | How does vaccination protect you? | It prepares the body to fight the disease | It kills mosquitoes | It cleans the blood | It gives you food | The body learns to make antibodies before the real germ comes.
+2 | How does vaccination protect you? | It prepares the body to fight the disease | It kills all mosquitoes near you | It takes germs out of the blood | It gives you food | The body learns to make antibodies before the real germ comes.
 # biology.jss3.drugs-and-drug-abuse
-2 | Which of these is drug abuse? | Taking tramadol without a doctor's order to feel strong | Finishing the tablets a doctor gave you | Taking malaria medicine as directed | Reading the label first | It is using a drug wrongly, for a purpose it was not given for.
-2 | What should you check on a medicine pack before you buy it? | The NAFDAC number and the expiry date | The colour of the pack | The size of the box | The name of the shop | NAFDAC registers safe medicines, and expired ones may be harmful.
+2 | Which of these is drug abuse? | Taking tramadol without a doctor's order to feel strong | Finishing all the malaria tablets that a doctor gave you | Taking malaria medicine as directed | Reading the label first | It is using a drug wrongly, for a purpose it was not given for.
+2 | What should you check on a medicine pack before you buy it? | The NAFDAC number and the expiry date | The colour and the design of the pack | The size of the box | The name of the shop | NAFDAC registers safe medicines, and expired ones may be harmful.
 2 | A person cannot do without a drug and feels ill without it. What is this? | Addiction | Vaccination | Digestion | Immunity | The body and mind have come to depend on the drug.
 # biology.jss3.pests-and-conservation
 2 | A farmer keeps cats to reduce rats. What kind of pest control is this? | Biological | Chemical | Mechanical | Cultural | A living thing, the natural enemy, is used against the pest.
 2 | Which action helps conservation? | Creating game reserves | Hunting pregnant animals | Burning the bush each year | Cutting trees without replanting | Game reserves protect animals and plants.
-2 | Which is a danger of using too much pesticide? | It can poison water and useful insects | It makes crops grow too tall | It brings more rain | It makes the soil sweet | Pesticides also kill bees and fish.
+2 | Which is a danger of using too much pesticide? | It can poison water and useful insects | It makes the crops grow taller than they should | It brings more rain | It makes the soil sweet | Pesticides also kill bees and fish.
 # biology.jss3.adaptation
-2 | Why does a duck have webbed feet? | To push against water when it swims | To climb trees | To catch rats | To keep warm | The skin between the toes works like a paddle.
+2 | Why does a duck have webbed feet? | To push against water when it swims | To hold on to branches when it sleeps | To keep its legs warm in the rain | To catch rats | The skin between the toes works like a paddle.
 2 | Why does a cactus have spines instead of broad leaves? | To lose less water | To catch insects | To make more food | To look beautiful | Broad leaves would lose too much water in the desert.
 2 | A green grasshopper is hard to see in grass. How does this help it? | It hides from its enemies | It makes its own food | It runs faster | It keeps cool | This is camouflage.
 # biology.jss3.environmental-pollution
 2 | Which of these is a cause of air pollution? | Smoke from generators | Planting trees | Riding a bicycle | Walking to school | Smoke contains harmful gases and soot.
-2 | Oil spills into a river in the Niger Delta. Why do the fish die? | Oil stops oxygen from entering the water | Oil makes the water too sweet | Fish eat the oil and grow | The river flows faster | A layer of oil covers the water, and the oil is also poisonous.
+2 | Oil spills into a river in the Niger Delta. Why do the fish die? | Oil stops oxygen from entering the water | Oil makes the water much too sweet for them | Fish eat the oil and grow | The river flows faster | A layer of oil covers the water, and the oil is also poisonous.
 2 | Old bottles are collected, melted and made into new ones. What is this called? | Recycling | Dumping | Erosion | Burning | Recycling makes new things from waste.
 # biology.jss3.photosynthesis
 2 | Which raw materials does a plant need to make food? | Carbon dioxide and water | Oxygen and sugar | Nitrogen and salt | Soil and oxygen | With light and chlorophyll, these are changed into sugar and oxygen.
 2 | A plant is kept in a dark cupboard for a week and its leaves turn yellow. Which was missing? | Light | Oxygen | Water in the air | Nitrogen | Without light the plant cannot make food or keep its green colour.
 2 | Which solution is used to test a leaf for starch? | Iodine | Lime water | Litmus | Salt water | Iodine turns blue-black if starch is present.
-3 | Why must a potted plant stay in the dark for a day or two before the test for starch? | To use up the starch already in its leaves | To make it grow | To kill the germs | To let it take in more light | Then any starch found later was made during the experiment.
+3 | Why must a potted plant stay in the dark for a day or two before the test for starch? | To use up the starch already in its leaves | To make it grow taller before its leaves are taken for the test | To kill the germs | To let it take in more light | Then any starch found later was made during the experiment.
 `;

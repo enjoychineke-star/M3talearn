@@ -7,6 +7,7 @@ import { createDatabase } from '../src/platform/db.js';
 import { discoverMigrations, migrate } from '../src/platform/migrate.js';
 import { RateLimiter } from '../src/platform/rate-limit.js';
 import { startWorld, TEST_DB_URL, type TestWorld } from './helpers.js';
+import pg from 'pg';
 
 let w: TestWorld;
 before(async () => {
@@ -27,7 +28,10 @@ describe('a brand-new database', () => {
       assert.equal(ran.filter((r) => r.length > 0).length, 1, 'only one of them does the work');
     } finally {
       await Promise.all(starters.map((db) => db.close()));
-      await w.db.query(`DROP DATABASE ${name}`);
+      // Postgres first saves what every other test file wrote, which can outlast the app's own time limit for a query.
+      const cleaner = new pg.Client({ connectionString: TEST_DB_URL });
+      await cleaner.connect();
+      await cleaner.query(`DROP DATABASE ${name}`).finally(() => cleaner.end());
     }
   });
 });

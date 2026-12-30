@@ -11,6 +11,7 @@ import { Notice } from '../ui/Notice';
 import { PageStyles } from '../ui/PageStyles';
 import { Main } from '../ui/Shell';
 import { Review } from './AdminCommunity';
+import { TutorReports } from './AdminTutorReports';
 import { Payments } from './AdminMoney';
 import { News } from './AdminNews';
 import { People, Schools, Subscriptions } from './AdminPeople';
@@ -68,7 +69,7 @@ export function Admin() {
             <section className="panel" id="admin-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} key={tab}>
               {tab === 'schools' && <Schools onChange={refresh} />}
               {(tab === 'teachers' || tab === 'students') && <People kind={tab} onChange={refresh} />}
-              {tab === 'community' && <Review onChange={refresh} />}
+              {tab === 'community' && <><Review onChange={refresh} /><TutorReports /></>}
               {tab === 'payments' && <Payments onChange={refresh} />}
               {tab === 'subscriptions' && <Subscriptions currency={o.currency} />}
               {tab === 'revenue' && <Revenue />}

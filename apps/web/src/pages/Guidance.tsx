@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, messageOf } from '../lib/api';
 import { count } from '../lib/format';
 import { useUser } from '../lib/session';
-import type { CourseFit, Guidance as Path, StreamFit, Track } from '../lib/types';
+import type { CourseFit, Guidance as Path, PathFinder, StreamFit, Track } from '../lib/types';
 import { useLoad } from '../lib/useLoad';
 import { useTitle } from '../lib/useTitle';
 import guidanceCss from '../styles/guidance.css?url';
@@ -15,6 +15,7 @@ import { useToast } from '../ui/Toasts';
 
 const FEELINGS = ['Not me', 'A little', 'Very much'] as const;
 const FIRST = 6;
+const STREAM_NAMES: Readonly<Record<Track, string>> = { science: 'Science', arts: 'Arts', commercial: 'Commercial' };
 
 function Fit({ value }: { value: number | null }) {
   if (value === null) return <span className="fit fit--none">Not known yet</span>;
@@ -55,6 +56,52 @@ function Course({ course, chosen, full, busy, onToggle }: { course: CourseFit; c
   );
 }
 
+/** What the marks and the dream say together, and what to do about it. */
+function Advice({ finder, open }: { finder: PathFinder; open: boolean }) {
+  const { advice, test } = finder;
+  return (
+    <section className="acard" aria-labelledby="advice-title">
+      <div className="acard__head"><div><h2 id="advice-title">{advice.title}</h2><p className="acard__sub">{advice.text}</p></div></div>
+      {test && <ul className="needs path__gap" aria-label="My Path Finder results">{(Object.keys(STREAM_NAMES) as Track[]).map((t) => <li key={t}><span>{STREAM_NAMES[t]}</span><span className="fit__bar" aria-hidden="true"><span style={{ width: `${test.scores[t]}%` }} /></span><strong>{test.scores[t]}%</strong></li>)}</ul>}
+      <ol className="steps">{advice.steps.map((s) => <li key={s}><span>{s}</span></li>)}</ol>
+      {advice.near.length > 0 && <p className="path__empty path__gap">Close to your dream, and open to your strongest stream: {advice.near.join(', ')}.</p>}
+      {open && <div className="actions"><Link className={`btn btn--sm ${test ? 'btn--secondary' : 'btn--primary'}`} to="/path/finder"><span className="btn__label">{test ? 'Take the Path Finder again' : 'Take the Path Finder'}</span></Link></div>}
+    </section>
+  );
+}
+
+function Dream({ finder, busy, onSave }: { finder: PathFinder; busy: boolean; onSave: (body: { dream: string | null; goal: string }) => void }) {
+  const [dream, setDream] = useState(finder.dream?.id ?? '');
+  const [goal, setGoal] = useState(finder.goal);
+  const fields = [...new Set(finder.dreams.map((d) => d.field))];
+  const now = finder.dream;
+  return (
+    <section className="acard" aria-labelledby="dream-title">
+      <div className="acard__head"><div><h2 id="dream-title">My dream</h2><p className="acard__sub">What do you want to study or become? You can change it any time.</p></div></div>
+      <form className="goals" onSubmit={(e: FormEvent) => { e.preventDefault(); onSave({ dream: dream || null, goal }); }}>
+        <div className="field goals__dream"><label htmlFor="dream">I want to study</label>
+          <select id="dream" value={dream} onChange={(e) => setDream(e.target.value)}>
+            <option value="">Not sure yet</option>
+            {fields.map((f) => <optgroup key={f} label={f}>{finder.dreams.filter((d) => d.field === f).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</optgroup>)}
+          </select>
+        </div>
+        <div className="field goals__wide"><label htmlFor="goal">My goal, and why it matters to me</label><input id="goal" type="text" maxLength={200} autoComplete="off" value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
+        <button type="submit" className="btn btn--primary" disabled={busy}><span className="btn__label">Save my dream</span></button>
+      </form>
+      {now && (
+        <>
+          <p className="path__empty path__gap"><strong>{now.name}</strong> leads to: {now.work}. {now.streams.length > 0 ? `Stream: ${now.streams.map((t) => STREAM_NAMES[t]).join(' or ')}.` : ''}</p>
+          <h3 className="path__sub">Subjects to be strong in now</h3>
+          <ul className="needs">
+            {now.foundation.map((f) => <li key={f.subject}><span>{f.subject}<small>{f.subject === 'English Language' ? 'For every course' : `For ${f.leadsTo.join(', ')}`}</small></span><strong>{f.score === null ? 'No quiz yet' : f.score >= finder.aim ? `${f.score}%, on track` : `${f.score}%, aim for ${finder.aim}%`}</strong></li>)}
+          </ul>
+          <div className="actions path__gap"><Link className="btn btn--secondary btn--sm" to="/quiz"><span className="btn__label">Take a quiz</span></Link></div>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Helps with two choices: a stream at the end of JSS 3, and courses with their JAMB subjects in senior secondary. */
 export function Guidance() {
   useTitle('My path');
@@ -67,7 +114,7 @@ export function Guidance() {
   const [find, setFind] = useState('');
   const path = saved ?? data;
 
-  const save = async (what: 'interests' | 'track' | 'courses', body: unknown) => {
+  const save = async (what: 'interests' | 'track' | 'courses' | 'dream', body: unknown) => {
     setBusy(true);
     try {
       setSaved(await api<Path>('PUT', `/guidance/${what}`, body));
@@ -96,10 +143,12 @@ export function Guidance() {
       <Main className="path" labelledBy="path-title">
         <div className="path__head">
           <h1 id="path-title" tabIndex={-1}>My path</h1>
-          <p>{senior ? 'Find courses that suit you, and the JAMB subjects each one needs.' : 'Find out which stream suits you before senior secondary.'} The match comes from your quiz results and what you say you enjoy. You decide.</p>
+          <p>{senior ? 'Find courses that suit you, and the JAMB subjects each one needs.' : 'Find out which stream suits you before senior secondary.'} The match comes from your {senior ? 'quiz results and what you say you enjoy' : 'marks, what you enjoy and your dream'}. You decide.</p>
         </div>
         {error ? <Notice onRetry={() => void reload()}>{error.message}</Notice> : !path ? <p className="status" role="status">Loading your path…</p> : (
           <div className="path__body">
+            {path.finder && <Advice finder={path.finder} open={level === 'jss3'} />}
+            {path.finder && <Dream finder={path.finder} busy={busy} onSave={(body) => void save('dream', body)} />}
             <section className="acard" aria-labelledby="likes-title">
               <div className="acard__head"><div><h2 id="likes-title">What do you enjoy?</h2><p className="acard__sub">{answered} of {path.interests.length} answered{path.quizzed > 0 ? ` · quiz results in ${count(path.quizzed, 'subject')} counted` : ''}</p></div></div>
               <ul className="likes">
@@ -123,7 +172,7 @@ export function Guidance() {
               <section className="acard" aria-labelledby="mine-title">
                 <div className="acard__head"><h2 id="mine-title">My list</h2></div>
                 <ul className="mine">{mine.map((c) => <li key={c.id}><strong>{c.name}</strong><span>Use of English, {c.subjects.join(', ')}</span></li>)}</ul>
-                {level === 'ss3' && <div className="actions"><Link className="btn btn--secondary btn--sm" to="/jamb"><span className="btn__label">Practise for JAMB</span></Link></div>}
+                {level === 'ss3' && <div className="actions"><Link className="btn btn--primary btn--sm" to="/exam-year"><span className="btn__label">See my exam year</span></Link><Link className="btn btn--secondary btn--sm" to="/jamb"><span className="btn__label">Practise for JAMB</span></Link></div>}
               </section>
             )}
             {senior && (

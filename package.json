@@ -13,6 +13,7 @@
     "dev": "node scripts/dev.mjs",
     "account": "node scripts/account.mjs",
     "email": "node scripts/email.mjs",
+    "tutor": "node scripts/tutor.mjs",
     "vercel:env": "node scripts/vercel-env.mjs",
     "build": "npm run build -w @m3ta/web -w @m3ta/api",
     "build:vercel": "npm run build && node apps/api/dist/prepare.js",

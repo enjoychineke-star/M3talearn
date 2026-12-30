@@ -10,6 +10,7 @@ import { TokenBudget, type Reservation } from '../../platform/ai/budget.js';
 import { estimateTokens } from '../../platform/ai/tokens.js';
 import { LEVEL_NAMES } from '../../platform/levels.js';
 import { curriculumTopicId, type QuizzesApi } from '../quizzes/index.js';
+import { CARE, careFollowUps, needsCare } from './care.js';
 import type { TopicLibrary } from './library.js';
 import { photoSchema } from './photo.js';
 import { APPROACH_KINDS, LIMITS, ModelError, RequestRefused } from './types.js';
@@ -117,6 +118,16 @@ export class TutorService {
 
     const perMinute = await limiter.hit(`tutor:min:${userId}`, PER_MINUTE, 60);
     if (!perMinute.allowed) throw rateLimited(perMinute.retryAfterSec);
+    // Before every other limit, and without the AI: someone in danger always gets this answer.
+    if (needsCare(input.message)) {
+      yield { type: 'start', approach: CARE.approach };
+      for (const block of CARE.blocks) yield { type: 'block', block };
+      const items = careFollowUps(input.message);
+      if (items.length > 0) yield { type: 'followups', items };
+      const answer = await this.save(userId, input, plainText(CARE.blocks), 'info', null);
+      yield { type: 'done', answer };
+      return;
+    }
     const perDay = await limiter.hit(`tutor:day:${userId}`, PER_DAY, 24 * 60 * 60);
     if (!perDay.allowed) throw rateLimited(perDay.retryAfterSec);
 
@@ -135,6 +146,7 @@ export class TutorService {
     let usage: { inputTokens: number; outputTokens: number } | null = null;
     let outChars = 0;
     let saved = true;
+    let answerId = '';
 
     const ctl = new AbortController();
     const abort = (reason: AbortReason): void => {
@@ -242,16 +254,16 @@ export class TutorService {
 
       if (outcome === 'ok') {
         try {
-          await this.save(userId, input, plainText(blocks), kind, topic);
+          answerId = await this.save(userId, input, plainText(blocks), kind, topic);
         } catch (error) {
           saved = false;
           log.error({ tutor: { message: error instanceof Error ? error.message : 'save failed' } }, 'tutor answer could not be saved');
         }
-        if (saved) yield { type: 'done' };
+        if (saved) yield { type: 'done', answer: answerId };
         else yield { type: 'error', code: 'server' };
       } else if (outcome === 'refused') {
         const unreadable = failure instanceof RequestRefused && failure.reason === 'photo';
-        if (!sentAnything) throw validation(unreadable ? 'I could not open that photo. Take it again, or type the question.' : 'I cannot help with that one. Ask me about something you are studying.');
+        if (!sentAnything) throw validation(unreadable ? 'I could not open that photo. Take it again, or type the question.' : 'I cannot help with that one. Ask me about something you are studying. If something is worrying you, please talk to an adult you trust.');
         yield { type: 'error', code: 'server' };
       } else if (outcome === 'timeout' || outcome === 'failed' || outcome === 'empty') {
         const reason = outcome === 'timeout' ? String(ctl.signal.reason) : outcome === 'empty' ? 'empty answer' : failure instanceof Error ? failure.message : 'error';
@@ -351,9 +363,9 @@ export class TutorService {
     return kept.reverse();
   }
 
-  private async save(userId: string, input: MessageBody, answer: string, kind: ApproachKind | null, topic: TopicId | null): Promise<void> {
+  private async save(userId: string, input: MessageBody, answer: string, kind: ApproachKind | null, topic: TopicId | null): Promise<string> {
     const now = this.deps.now();
-    await this.deps.db.tx(async (tx) => {
+    return this.deps.db.tx(async (tx) => {
       const conversation = await tx.first<{ id: string }>(
         `INSERT INTO tutor_conversations (user_id, client_id, created_at, updated_at) VALUES ($1, $2, $3, $3)
          ON CONFLICT (user_id, client_id) DO UPDATE SET updated_at = EXCLUDED.updated_at
@@ -362,7 +374,8 @@ export class TutorService {
       );
       if (!conversation) throw new Error('conversation was not saved');
       await tx.query(`INSERT INTO tutor_messages (conversation_id, role, body, created_at) VALUES ($1, 'student', $2, $3)`, [conversation.id, input.photo ? `${input.message}\n\n${PHOTO_NOTE}` : input.message, now]);
-      await tx.query(`INSERT INTO tutor_messages (conversation_id, role, body, kind, topic, created_at) VALUES ($1, 'tutor', $2, $3, $4, $5)`, [conversation.id, answer, kind, topic, now]);
+      const row = await tx.first<{ id: string | number }>(`INSERT INTO tutor_messages (conversation_id, role, body, kind, topic, created_at) VALUES ($1, 'tutor', $2, $3, $4, $5) RETURNING id`, [conversation.id, answer, kind, topic, now]);
+      return String(row?.id ?? '');
     });
   }
 

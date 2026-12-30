@@ -7,30 +7,9 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
-import { Writable } from 'node:stream';
 import nodemailer from 'nodemailer';
+import { ask, doneAsking } from './ask.mjs';
 import { api } from './dev-env.mjs';
-
-let quiet = false;
-const screen = new Writable({ write(chunk, _encoding, done) { if (!quiet) process.stdout.write(chunk); done(); } });
-const rl = createInterface({ input: process.stdin, output: screen, terminal: process.stdin.isTTY === true });
-const lines = rl[Symbol.asyncIterator]();
-
-async function ask(question, accept, problem, { secret = false } = {}) {
-  for (;;) {
-    rl.setPrompt(question);
-    rl.prompt();
-    quiet = secret;
-    const { value, done } = await lines.next();
-    if (secret) process.stdout.write('\n');
-    quiet = false;
-    if (done) process.exit(1);
-    const answer = value.trim();
-    if (accept(answer)) return answer;
-    console.log(problem);
-  }
-}
 
 console.log('\nThis connects a mail account to M3taLearn. For Gmail you need an "app password":');
 console.log('  1. Turn on 2-Step Verification in your Google account.');
@@ -50,7 +29,7 @@ if (!gmail) {
 const typed = await ask(`${gmail ? 'App password' : 'Password'} (nothing shows while you type or paste): `, (a) => a.length > 0, 'Type the password.', { secret: true });
 // Google shows app passwords in four groups; the spaces are not part of them.
 const password = gmail ? typed.replace(/\s/g, '') : typed;
-rl.close();
+doneAsking();
 
 const local = host === 'localhost' || host === '127.0.0.1';
 // On ports other than 465 the connection starts plain, so insist that it is encrypted before the password is sent.

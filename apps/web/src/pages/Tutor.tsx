@@ -15,6 +15,7 @@ import tutorCss from '../styles/tutor.css?url';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/icon-names';
 import { MathBlock, MathText } from '../ui/MathText';
+import { ReportAnswer } from '../ui/ReportAnswer';
 import { PageStyles } from '../ui/PageStyles';
 import { LogoScene } from '../ui/Scene';
 import { Main } from '../ui/Shell';
@@ -108,6 +109,7 @@ function Answer({ msg, latest, busy, reading, onAsk, onRetry, onRead }: { msg: T
           {onRead && (
             <button type="button" className="listen" aria-pressed={reading} onClick={onRead}><Icon name={reading ? 'i-stop' : 'i-speaker'} /><span>{reading ? 'Stop reading' : 'Read aloud'}</span></button>
           )}
+          {msg.state === 'done' && msg.answer && <ReportAnswer answer={msg.answer} />}
           {msg.state === 'done' && latest && msg.followUps.length > 0 && (
             <div className="chips" role="group" aria-label="Suggested replies">
               {msg.followUps.map((f) => <button key={f.label} type="button" className="chip" disabled={busy} onClick={() => onAsk(f.prompt)}>{f.label}</button>)}
@@ -146,6 +148,7 @@ function useChat(userId: string) {
         if (event.type === 'start') update(() => ({ approach: event.approach }));
         if (event.type === 'block') update((m) => ({ blocks: [...m.blocks, event.block] }));
         if (event.type === 'followups') update(() => ({ followUps: event.items }));
+        if (event.type === 'done' && event.answer) update(() => ({ answer: event.answer ?? '' }));
       });
       update(() => ({ state: ctl.signal.aborted ? 'stopped' : 'done' }));
     } catch (error) {
@@ -432,7 +435,7 @@ export function Tutor() {
             ? <button type="button" className="send send--stop" aria-label="Stop answering" onClick={stop}><Icon name="i-stop" /></button>
             : <button type="submit" className="send" aria-label="Send message" disabled={opening || (!text.trim() && !photo)}><Icon name="i-send" /></button>}
         </form>
-        <p className="tutor__foot">Enter to send · Shift+Enter for a new line · Esc to stop. {about?.ai === false ? 'Check important answers with your teacher or textbook.' : 'AI can make mistakes, so check important answers.'}</p>
+        <p className="tutor__foot">Enter to send · Shift+Enter for a new line · Esc to stop. {about?.ai === false ? 'Check important answers with your teacher or textbook.' : 'You are talking to an AI, not a person. It can make mistakes, so check important answers. Keep your address, phone number and passwords to yourself.'}</p>
       </Main>
     </PageStyles>
   );

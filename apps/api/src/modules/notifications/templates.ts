@@ -159,11 +159,11 @@ export const templates = {
 
   safetyAlert(data: { name: string; link: string }): Rendered {
     return {
-      subject: 'Urgent: check the M3taLearn community',
+      subject: 'Urgent: check M3taLearn for a safety report',
       text: [
         `Hi ${oneLine(data.name)},`,
         '',
-        'Something in the community may mean that a student is in danger. It is hidden until you decide. Please look at it now:',
+        'Something written in the community, or an answer from the AI tutor, was reported as unsafe. A student may be in danger. Please look at it now:',
         '',
         data.link,
         '',
