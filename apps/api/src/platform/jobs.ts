@@ -115,6 +115,17 @@ export class JobRunner implements WorkerRegistry {
     await found.task({ db: this.db, log: this.log });
   }
 
+  /** Runs every periodic task once. For hosts with no worker process, where a daily timer calls this. One failure does not stop the rest. */
+  async runAllPeriodic(): Promise<void> {
+    for (const p of this.periodic) {
+      try {
+        await p.task({ db: this.db, log: this.log });
+      } catch (error) {
+        this.log.error({ task: p.name, err: error instanceof Error ? error.message : String(error) }, 'periodic task failed');
+      }
+    }
+  }
+
   start(): void {
     if (!this.stopped) return;
     this.stopped = false;

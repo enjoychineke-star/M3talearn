@@ -1,0 +1,18 @@
+# What "vercel deploy" may upload. This file replaces .gitignore there, so it starts by leaving everything out.
+/*
+!/api
+!/apps
+!/package.json
+!/package-lock.json
+!/vercel.json
+
+# Never: private settings, databases, and what is built or installed again anyway.
+.env
+.env.*
+.pgdata
+node_modules
+dist
+coverage
+apps/api/test
+apps/web/src/test
+*.log

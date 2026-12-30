@@ -69,3 +69,18 @@ It asks for the role, name, email and password. On a server, use `apps/api/scrip
     npm run typecheck
     npm test
     npm run build
+
+## Put it online with Vercel
+
+The website and the server run in one Vercel project, so they share one address. `vercel.json` describes it.
+
+    vercel login
+    vercel link              # choose the project behind m3ta-learn.vercel.app
+    npm run vercel:env       # hands over the mail account and makes the secrets; prints none of them
+    vercel deploy --prod
+
+Before the first deployment, open the project's Storage tab and connect Neon (Postgres) in Frankfurt, next to where the server runs.
+Each deployment prepares the database first (tables, syllabus, questions). If that fails, the version already online stays.
+
+There is no worker process on Vercel. E-mails go out right after the request that caused them, and a timer does the clean-up and the
+"plan ends soon" e-mails once a day. Links in e-mails use the project's main address, or `PUBLIC_URL` when that is set.

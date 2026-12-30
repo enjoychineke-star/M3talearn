@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { resolve } from 'node:path';
 
 /** What the website may load. No inline scripts, nothing from other sites except the Google fonts. */
-const POLICY = [
+export const POLICY = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' https://fonts.googleapis.com",
@@ -17,7 +17,7 @@ const POLICY = [
 ].join('; ');
 
 /** The microphone is for asking the tutor by voice. Photos come from the phone's own camera app, so the site never needs the camera. */
-const PERMISSIONS = 'microphone=(self), camera=(), geolocation=(), payment=()';
+export const PERMISSIONS = 'microphone=(self), camera=(), geolocation=(), payment=()';
 
 /** Serves the built website next to the API, so both share one address and the session cookie stays first-party. */
 export async function serveFrontend(app: FastifyInstance, dir: string): Promise<void> {

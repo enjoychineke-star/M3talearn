@@ -42,7 +42,7 @@ export interface Platform {
   readonly loadQuestionBank: () => Promise<{ questions: number; changed: boolean }>;
 }
 
-export async function buildApp(deps: { config: Config; db: Database; mail?: MailTransport; now?: () => number; tutorModel?: TutorModel; questionWriter?: QuestionWriter; cardWriter?: CardWriter; paymentGateway?: PaymentGateway }): Promise<Platform> {
+export async function buildApp(deps: { config: Config; db: Database; mail?: MailTransport; now?: () => number; tutorModel?: TutorModel; questionWriter?: QuestionWriter; cardWriter?: CardWriter; paymentGateway?: PaymentGateway; prepared?: boolean }): Promise<Platform> {
   const { config, db } = deps;
   const app = Fastify({
     logger: config.logLevel === 'silent' ? false : { level: config.logLevel, redact: ['req.headers.cookie', 'req.headers.authorization'] },
@@ -60,7 +60,8 @@ export async function buildApp(deps: { config: Config; db: Database; mail?: Mail
   const notifications = createNotifications({ config, log, ...(deps.mail ? { mail: deps.mail } : {}) });
   const auth = createAuth({ config, db, limiter, notifications: notifications.api, ...(deps.now ? { now: deps.now } : {}) });
   const curriculum = createCurriculum({ db, guard: auth.guard });
-  await curriculum.sync();
+  // `prepared`: prepare.ts already did this for this version, so a server that starts often need not.
+  if (!deps.prepared) await curriculum.sync();
   const quizzes = createQuizzes({ db, limiter, guard: auth.guard });
   const classes = createClasses({ db, limiter, guard: auth.guard, auth: auth.api, quizzes: quizzes.api, curriculum: curriculum.api });
 
